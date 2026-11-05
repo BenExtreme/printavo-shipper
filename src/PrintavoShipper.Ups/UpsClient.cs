@@ -101,15 +101,16 @@ public class UpsClient : IUpsClient
                     PaymentInformation = new WirePaymentInformation { ShipmentCharge = BuildShipmentCharge(request) },
                     Service = new WireService { Code = request.ServiceCode, Description = request.ServiceDescription },
                     ShipmentServiceOptions = BuildServiceOptions(request),
-                    // Reference numbers ride on the first package, not the
-                    // shipment (see WireShipment's comment) — only the first
-                    // 2 are shown on the label regardless, so REF1/REF2
-                    // belong there whether there's 1 package or 10. The
-                    // delivery notification rides on the first package too,
-                    // so a multi-box shipment emails once, not once per box.
-                    Package = request.Packages.Select((pkg, index) => index == 0
-                        ? BuildShipPackage(pkg, BuildReferenceNumbers(request), BuildDeliveryNotificationOptions(request))
-                        : BuildShipPackage(pkg)).ToList()
+                    // Reference numbers ride on every package, not the
+                    // shipment (see WireShipment's comment) — each box gets
+                    // its own label, and a label only prints its own
+                    // package's REF1/REF2. The delivery notification rides
+                    // on the first package only, so a multi-box shipment
+                    // emails once, not once per box.
+                    Package = request.Packages.Select((pkg, index) => BuildShipPackage(
+                        pkg,
+                        BuildReferenceNumbers(request),
+                        index == 0 ? BuildDeliveryNotificationOptions(request) : null)).ToList()
                 },
                 LabelSpecification = new WireLabelSpecification()
             }

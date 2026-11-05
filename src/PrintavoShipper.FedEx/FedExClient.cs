@@ -88,8 +88,10 @@ public class FedExClient : IFedExClient
                 Shipper = BuildParty(request.ShipFrom),
                 Recipients = new List<FedExShipParty> { BuildParty(request.ShipTo) },
                 ShippingChargesPayment = BuildShippingChargesPayment(request),
-                RequestedPackageLineItems = request.Packages.Select((pkg, index) =>
-                    BuildPackageLineItem(pkg, index == 0 ? BuildCustomerReferences(request) : null)).ToList()
+                // References go on every package — each box gets its own
+                // label, and a label only prints its own package's references.
+                RequestedPackageLineItems = request.Packages.Select(pkg =>
+                    BuildPackageLineItem(pkg, BuildCustomerReferences(request))).ToList()
             }
         };
 

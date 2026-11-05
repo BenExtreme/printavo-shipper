@@ -44,7 +44,7 @@ public class WireShipment
     // "120541: Shipment/ReferenceNumber is not allowed for this shipment")
     // and by UPS's own schema — Shipment_ReferenceNumber.Value is only valid
     // when the origin/destination pair is NOT US/US or PR/PR, the opposite of
-    // this shop's domestic-only shipments. Reference numbers go on the first
+    // this shop's domestic-only shipments. Reference numbers go on every
     // Package instead (Package_ReferenceNumber.Value: valid when the pair IS
     // US/US or PR/PR) — see WirePackage.ReferenceNumber.
     public WirePaymentInformation PaymentInformation { get; set; } = new();
