@@ -146,9 +146,14 @@
 <p>
   Printavo Shipper is a single <span class="label">Printavo Shipper.exe</span> file — no installer, and
   nothing else to install on a Windows 11 PC. Its settings live on that PC under the Windows user who
-  runs it, so set it up while signed in as the account staff will use. Everything below is on the
-  <span class="btn">Settings</span> screen; click <span class="btn">Save Settings</span> at the bottom
-  when you're done.
+  runs it, so set it up while signed in as the account staff will use. Until setup is finished, the
+  <span class="btn">Orders</span> screen lists what's still missing, and
+  <span class="btn">Open Settings</span> next to each item takes you to the right tab.
+</p>
+<p>
+  Everything below is on the <span class="btn">Settings</span> screen, which has six tabs.
+  <span class="btn">Save Settings</span> at the bottom saves all of them. If you leave with unsaved
+  changes, the app asks whether to save them.
 </p>
 
 <div class="callout warn">
@@ -165,17 +170,17 @@
   approved for live shipping, FedEx has you print sample labels, scan them, and submit the scans. This
   app produces FedEx labels as PDF images, and FedEx only accepts thermal-printed labels in ZPL or EPL
   format — so print the certification labels on a <strong>laser printer</strong>, not a thermal one. Set
-  <span class="btn">Settings</span> &rarr; Label Printer &rarr; <em>Label paper</em> to <span class="label">Letter8x11Centered</span>
+  <span class="btn">Settings</span> &rarr; Printing &rarr; <em>Label paper</em> to <span class="label">Letter8x11Centered</span>
   and choose the laser printer while you print them.
 </div>
 
-<h3>Connections</h3>
+<h3>Connections (Printavo, UPS and FedEx tabs)</h3>
 <table>
   <tr><th style="width:150px">Card</th><th>What to enter</th></tr>
   <tr>
     <td><strong>Printavo</strong></td>
     <td>Your Printavo login email and API token (from your Printavo account settings). Click
-        <span class="btn">Test Printavo Connection</span> — it shows who you're signed in as.</td>
+        <span class="btn">Save and Test Printavo</span> — it shows who you're signed in as.</td>
   </tr>
   <tr>
     <td><strong>UPS</strong> (if you ship UPS)</td>
@@ -183,7 +188,7 @@
         Client ID and Client Secret from your app on the UPS Developer Portal. Leave
         <span class="label">Environment</span> on <span class="label">Cie</span> (UPS's test system — labels
         aren't real and cost nothing) until you're ready, then switch to
-        <span class="label">Production</span>. Click <span class="btn">Test UPS Connection</span>.</td>
+        <span class="label">Production</span>. Click <span class="btn">Save and Test UPS</span>.</td>
   </tr>
   <tr>
     <td><strong>Our UPS Accounts</strong></td>
@@ -195,7 +200,7 @@
     <td>Only needed if you ship FedEx. The Client ID and Client Secret from your FedEx Developer Portal
         project, the account number tied to that project, and the environment
         (<span class="label">Sandbox</span> for testing, then <span class="label">Production</span>). Click
-        <span class="btn">Test FedEx Connection</span>.</td>
+        <span class="btn">Save and Test FedEx</span>.</td>
   </tr>
   <tr>
     <td><strong>Our FedEx Accounts</strong></td>
@@ -207,12 +212,17 @@
   accounts as the shipper — even when a customer's third-party account pays for the shipment. Until one
   is added, shipment cards show a yellow warning and the Ship button stays disabled.
 </div>
+<div class="callout warn">
+  <strong>"TEST MODE: this label can't be used to ship."</strong> Shipment cards show this while that
+  carrier's Environment is on its test system. Don't put one of these labels on a real box. Test
+  shipments are marked <em>(test)</em> in History.
+</div>
 
 <h3>Your shop</h3>
 <table>
-  <tr><th style="width:150px">Card</th><th>What to enter</th></tr>
+  <tr><th style="width:150px">Card (tab)</th><th>What to enter</th></tr>
   <tr>
-    <td><strong>Printavo Workflow</strong></td>
+    <td><strong>Printavo Workflow</strong> (Printavo)</td>
     <td>
       Loads your Printavo account's own statuses and users (click
       <span class="btn">Reload from Printavo</span> if you change them in Printavo).
@@ -235,26 +245,41 @@
     </td>
   </tr>
   <tr>
-    <td><strong>Default Ship-From Address</strong></td>
+    <td><strong>Default Ship-From Address</strong> (Shipping)</td>
     <td>Your shop's name, address, and phone. Direct customers' orders ship from here, and all rates are
         quoted from here.</td>
   </tr>
   <tr>
-    <td><strong>Shipping Defaults</strong></td>
+    <td><strong>Shipping Defaults</strong> (Shipping)</td>
     <td>Your standard box sizes (the first one is the starting size for each new package), and the markup
         added to your negotiated rate when charging shipping on an invoice (Section 2).</td>
   </tr>
   <tr>
-    <td><strong>Label Printer</strong></td>
+    <td><strong>Label Printer</strong> (Printing)</td>
     <td>The Windows printer for labels, and the paper: 4x6 label stock on a label printer, or plain 8.5x11
         paper on an office printer. Click <span class="btn">Print Test Label</span>. Also choose the logo
         printed on pick-up box labels (Section 5).</td>
   </tr>
   <tr>
-    <td><strong>Shipment History</strong></td>
+    <td><strong>Shipment History</strong> (History &amp; Updates)</td>
     <td>How often old, finished shipments are exported to a backup file and cleared out of History.</td>
   </tr>
+  <tr>
+    <td><strong>App Updates</strong> (History &amp; Updates)</td>
+    <td>Which version you have, <span class="btn">Check Now</span>, and whether the app looks for new
+        versions by itself.</td>
+  </tr>
 </table>
+
+<h3>Installing updates</h3>
+<p>
+  When a new version is out, a banner appears at the top of the window. Click
+  <span class="btn">Update Now</span> to download it, then confirm the restart. The app closes and
+  reopens within a few seconds, with your settings and history kept. Finish any shipment you're
+  working on first, because anything typed on an unshipped card is lost.
+  <span class="btn">Later</span> hides the banner for now, and
+  <span class="btn">Skip This Version</span> hides it until the next version.
+</p>
 
 <div class="callout">
   <strong>Label formats and printers.</strong> UPS sends labels as GIF images and FedEx as 4x6 PDFs; the app
@@ -310,18 +335,18 @@
 </div>
 
 <div class="callout tip">
-  <strong>Charging the customer for shipping (UPS).</strong> When billing your own UPS account, check
+  <strong>Charging the customer for shipping.</strong> When billing your own UPS or FedEx account, check
   <em>"Add Shipping Cost To Invoice"</em> to add a <strong>Shipping</strong> line (not taxable) to the
   order's Printavo invoice when the label is created. Pick which rate to charge:
   <ul>
-    <li><strong>Negotiated Rate</strong>: your negotiated UPS cost plus the markup set in
-        <em>Settings &rarr; Shipping Defaults</em>.</li>
-    <li><strong>Published Rate</strong>: UPS's published (list) rate. If that's no higher than your
+    <li><strong>Negotiated Rate</strong>: your account's own rate plus the markup set in
+        <em>Settings &rarr; Shipping</em>.</li>
+    <li><strong>Published Rate</strong>: the carrier's published (list) rate. If that's no higher than your
         negotiated cost, it charges negotiated + markup instead.</li>
   </ul>
   The exact amount shows under the options once you click <span class="btn">Get Rates</span>.
   Voiding the shipment removes the Shipping line from the invoice again. The option is hidden for
-  third-party billing, since that customer already pays UPS directly.
+  third-party billing, since that customer already pays the carrier directly.
 </div>
 
 <div class="callout tip">
@@ -399,7 +424,7 @@
 
 <h2><span class="num">5.</span>Pick-up orders: box labels &amp; status</h2>
 <p>
-  Orders whose delivery method is one of your Pick-up methods (Settings &rarr; Printavo Workflow) show up
+  Orders whose delivery method is one of your Pick-up methods (Settings &rarr; Printavo) show up
   in the <span class="btn">Orders</span> list like any other order (check the <strong>Delivery</strong>
   column). They don't get a shipping label, so opening one shows a <strong>Box Labels</strong> card
   instead of ship-to addresses.
@@ -415,7 +440,7 @@
   <strong>Whose logo prints?</strong> If the order has a contractor profile in Printavo, the label carries
   that contractor's logo and phone number, pulled straight from Printavo — the same ones Printavo's own
   box label uses. Otherwise it carries your shop's logo, set once under <span class="btn">Settings</span>
-  &rarr; Label Printer &rarr; <em>Box label logo</em>. Shop-branded labels also print the customer's name
+  &rarr; Printing &rarr; <em>Box label logo</em>. Shop-branded labels also print the customer's name
   in large white-on-black letters, so the boxes can be spotted on the pick-up shelf from across the room.
   The Box Labels card shows which logo it will use before you print.
 </div>
@@ -429,7 +454,7 @@
   <li><strong>Notify (pickup + delivery)</strong> — the primary email, pre-filled from the order's
       contact if Printavo has one on file. Gets notified when UPS picks up and when it's delivered.</li>
   <li><strong>Also notify on delivery only</strong> — an optional dropdown of your staff (Settings &rarr;
-      Printavo Workflow &rarr; Staff). Pick a name (or leave it on "(none)") to also notify that person only
+      Printavo &rarr; Staff). Pick a name (or leave it on "(none)") to also notify that person only
       when the package is <em>delivered</em>. On the order screen this starts on the order's owner in
       Printavo, if they're on the staff list; change it or set it to "(none)" per shipment.</li>
 </ul>
@@ -455,7 +480,9 @@
   <li><strong>Open Order</strong> — jump straight back to that order.</li>
   <li><strong>Reprint</strong> — reprints the saved label to the currently selected printer.</li>
   <li><strong>Void</strong> — cancels the shipment with the carrier (only shown while it's still
-      voidable), and removes its Shipping line from the Printavo invoice if one was added.</li>
+      voidable), and takes its tracking number, shipping-cost task, and Shipping line back off the
+      Printavo order. If something can't be removed, for example because someone edited the tracking
+      line in the customer note, a message says what to remove by hand. The label is still voided.</li>
   <li><strong>Retry Sync</strong> — only appears if the Printavo write-back (the cost-tracking task,
       the customer note, and/or the invoice Shipping line) didn't fully go through after shipping, e.g.
       because of a brief internet hiccup. Click it to try again.</li>
@@ -469,6 +496,15 @@
   ask you to confirm before doing anything — a safeguard against an accidental click, not a sign
   something's wrong.
 </div>
+
+<h3>Exporting shipments to Excel</h3>
+<p>
+  On the <span class="btn">History</span> screen, pick the first and last date next to
+  <strong>Export</strong> and click <span class="btn">Export to CSV...</span>. The file has one row per
+  shipment with its order, tracking numbers, cost, and invoice fee, and it includes older shipments
+  already cleared out of History. Voided and test shipments are in there too, so filter on the
+  <em>Status</em> and <em>Test Shipment</em> columns before adding up costs.
+</p>
 
 <h2><span class="num">9.</span>Setting up a new Contractor</h2>
 <ol>
@@ -511,27 +547,25 @@
   <tr>
     <td>"Add your own UPS/FedEx account before shipping."</td>
     <td>No account of your own is set up for that carrier. Add one under
-        <span class="btn">Settings</span> &rarr; Our UPS Accounts / Our FedEx Accounts, then reopen the
-        order.</td>
+        <span class="btn">Settings</span> &rarr; UPS or FedEx, then reopen the order.</td>
   </tr>
   <tr>
     <td>"No shop ship-from address"</td>
-    <td>Fill in <span class="btn">Settings</span> &rarr; Default Ship-From Address. The carrier rejects
+    <td>Fill in the address under <span class="btn">Settings</span> &rarr; Shipping. The carrier rejects
         labels without one.</td>
   </tr>
   <tr>
     <td>"Unrecognized delivery method"</td>
-    <td>The order's Printavo delivery method isn't in Settings &rarr; Printavo Workflow &rarr; Delivery
-        methods, so it's using the default carrier (Settings &rarr; Printavo Workflow &rarr; Default
-        carrier). Fix the order in Printavo, or add the name in Settings.</td>
+    <td>The order's Printavo delivery method isn't in Settings &rarr; Printavo &rarr; Delivery
+        methods, so it's using the default carrier (Settings &rarr; Printavo &rarr; Default carrier). Fix the order in Printavo, or add the name in Settings.</td>
   </tr>
   <tr>
     <td>The status picker or Add Task list is empty</td>
-    <td>Nothing is ticked yet under Settings &rarr; Printavo Workflow (Order statuses / Staff).</td>
+    <td>Nothing is ticked yet under Settings &rarr; Printavo (Order statuses / Staff).</td>
   </tr>
   <tr>
     <td>"No printer selected in Settings — labels were saved but not printed."</td>
-    <td>Go to <span class="btn">Settings</span> and pick a printer under Label Printer. The shipment still
+    <td>Pick a printer under <span class="btn">Settings</span> &rarr; Printing. The shipment still
         went through and the label is saved — reprint it from History once a printer is set.</td>
   </tr>
   <tr>
@@ -543,6 +577,15 @@
     <td>"Printavo task not created" / "Customer note not updated"</td>
     <td>The label already shipped successfully — this is only about Printavo's own records.
         Use <span class="btn">Retry Sync</span> on the History screen.</td>
+  </tr>
+  <tr>
+    <td>"The shipment was voided, but not everything came off the Printavo order."</td>
+    <td>The label is cancelled. Open the order in Printavo and remove what the message lists.</td>
+  </tr>
+  <tr>
+    <td>"This copy can't replace itself"</td>
+    <td>The app is in a folder this Windows user can't change. Download the new version from the page
+        that opens, close the app, and put the new file in place of the old one.</td>
   </tr>
   <tr>
     <td>"This contractor doesn't have a ship-from address or billing accounts set up yet."</td>

@@ -26,13 +26,16 @@ one file, no installer, nothing else to install.
 - **Third-party billing**: bill your own carrier account or the customer's UPS or FedEx account.
   Useful for contract printing, where each contract customer pays its own shipping.
 - **Tracking written back to Printavo**: the tracking number goes in the customer note, the shipping
-  cost is recorded as a task, an optional Shipping line (with markup) can be added to the invoice,
-  and the order status is updated.
+  cost is recorded as a task, and an optional Shipping line (with markup) can be added to the invoice
+  for UPS and FedEx. You can change the order's status from the same screen.
 - **Label printing**: 4x6 thermal label printers (Zebra, Rollo, and others with a Windows driver) or
   plain letter paper on an office printer.
 - **Pick-up box labels**: numbered box labels for local pick-up orders, with your shop logo or the
   contractor's logo.
-- **Shipment history**: reprint, void, and retry the Printavo sync on past shipments.
+- **Shipment history**: reprint, void, and retry the Printavo sync on past shipments. Voiding also
+  removes the tracking number, cost task, and Shipping line from the Printavo order.
+- **CSV export**: save any date range of shipments, with costs and tracking numbers, to open in Excel.
+- **One-click updates**: the app tells you when a new version is out and installs it when you say so.
 
 Everything specific to a shop, such as Printavo statuses and staff, delivery method names, box sizes,
 ship-from address, and carrier accounts, is set up on the app's Settings screen. See
@@ -56,6 +59,12 @@ Any printer with a Windows driver, including 4x6 thermal label printers. See
 **Does it work on Mac?**
 No. It's a Windows app (Windows 11, x64).
 
+**How do I update it?**
+From version 1.1.0 on, the app checks this GitHub page for a new release and shows a banner with an
+**Update Now** button. The check sends nothing about your shop, and you can turn it off in Settings.
+Version 1.0.3 or older has to be replaced by hand once: close the app, then download the latest exe
+over the old one. Your settings and history are kept.
+
 ## Requirements
 
 > **Bring your own carrier API keys.** The app doesn't include any UPS or FedEx credentials. Each
@@ -67,7 +76,7 @@ No. It's a Windows app (Windows 11, x64).
 > **FedEx label certification:** to get a FedEx developer project approved for live shipping, you
 > submit scans of printed sample labels. This app produces FedEx labels as PDF images, and FedEx only
 > accepts thermal-printed labels in ZPL or EPL format — so print the certification labels on a
-> **laser printer** (Settings > Label Printer > Label paper: `Letter8x11Centered`), not a thermal printer.
+> **laser printer** (Settings > Printing > Label paper: `Letter8x11Centered`), not a thermal printer.
 
 - Windows 11 (x64). Windows 10 may work but is untested.
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build. Running a published exe
@@ -101,23 +110,37 @@ build fails.
 This produces `publish\Printavo Shipper.exe` (~83 MB): a single self-contained file that runs on any
 Windows 11 x64 PC with nothing else installed. Copy it to the target PC and run it.
 
+### Releasing a new version
+
+Installed copies update themselves from this repository's latest GitHub release, so each release has to
+follow these rules:
+
+1. Raise `<Version>` in `src/PrintavoShipper.App/PrintavoShipper.App.csproj`, then run `.\publish.ps1`.
+2. Create a GitHub release tagged with exactly that version (`v1.2.0` for `1.2.0`). The app refuses an
+   exe whose version doesn't match its tag.
+3. Attach `publish\Printavo Shipper.exe`, as the release's only `.exe` file.
+4. Write the release notes for shop staff: they're shown in the app under "What's new".
+
+The app verifies the download against the SHA-256 that GitHub publishes for it. The exe isn't
+code-signed, so protect the GitHub account that publishes releases with two-factor login.
+
 ## First run
 
-On first launch the app creates its database and starts with empty settings. Open **Settings** and
-fill in, at minimum:
+On first launch the app creates its database and starts with empty settings. The Orders screen lists
+what's still missing, with a link to the right **Settings** tab for each. At minimum:
 
-1. **Printavo** — login email and API token, then *Test Printavo Connection*.
-2. **UPS** and/or **FedEx** — only the carriers you actually use. API credentials, with the
+1. **Printavo** tab — login email and API token, then *Save and Test Printavo*.
+2. **UPS** and/or **FedEx** tab — only the carriers you actually use. API credentials, with the
    environment on *Cie* / *Sandbox* while testing; then at least one of your own accounts under
    **Our UPS Accounts** / **Our FedEx Accounts**. The carriers require your own account as the
-   shipper even for third-party billing. A FedEx-only shop can leave the UPS cards blank.
-3. **Printavo Workflow** — which of your Printavo statuses to use, your delivery method names, your
+   shipper even for third-party billing. A FedEx-only shop can leave the UPS tab blank.
+3. **Printavo Workflow** (Printavo tab) — which of your Printavo statuses to use, your delivery method names, your
    **default carrier** (used for any delivery method not listed, and preselected on New Shipment —
    pick FedEx if you don't use UPS), and your staff.
-4. **Default Ship-From Address** and **Label Printer**.
+4. **Default Ship-From Address** (Shipping tab) and **Label Printer** (Printing tab).
 
 Use the carriers' test environments (UPS *Cie*, FedEx *Sandbox*) until everything works — Production
-labels cost real money. Printavo has no sandbox, so test against an order you don't mind writing
+labels cost real money. Shipment cards show a TEST MODE warning until you switch. Printavo has no sandbox, so test against an order you don't mind writing
 tracking notes and tasks to.
 
 ## Labels and printers
@@ -143,6 +166,8 @@ Everything is stored per Windows user under `%LocalAppData%\PrintavoShipper\`:
   encrypted with Windows DPAPI, so they only decrypt for the same Windows user on the same PC.
 - `Labels\` — saved label files (`.gif` for UPS, `.pdf` for FedEx), for reprints.
 - `Archive\` — older shipments exported from history.
+- `Backups\` — copies of the database made before a new version changes it (the last 5).
+- `Updates\` — a downloaded update, and the version it replaced.
 - `logs\` — daily log files.
 
 The database schema is updated automatically on startup, so a new build can be run over an existing
