@@ -19,7 +19,7 @@
             <ui:TextBlock Text="Printavo Order (optional)" Style="{StaticResource SectionHeaderTextStyle}" />
             <ui:Card Padding="{StaticResource ContentCardPadding}" Margin="{StaticResource ContentCardMargin}">
                 <StackPanel>
-                    <TextBlock Text="Linking writes tracking + cost as one Printavo Task line (assigned as set under Settings &gt; Printavo Workflow), instead of a customer-note tracking line."
+                    <TextBlock Text="Linking writes tracking + cost as one Printavo Task line (assigned as set under Settings &gt; Printavo), instead of a customer-note tracking line."
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Visibility="{Binding LinkedOrder, Converter={StaticResource InverseNullToVisConverter}}">
                         <ui:TextBox Width="140" Text="{Binding LinkedOrderVisualIdText, UpdateSourceTrigger=PropertyChanged}" />

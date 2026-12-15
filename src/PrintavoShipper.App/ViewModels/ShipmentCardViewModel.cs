@@ -362,7 +362,7 @@ public partial class ShipmentCardViewModel : ObservableObject
         ResetShipToEditFields();
 
         // A customer with no contractor-specific ship-from address configured
-        // ships as the shop itself (Settings > Default Ship-From Address)
+        // ships as the shop itself (Settings > Shipping)
         // rather than blocking on a contractor setup step. When the contractor
         // does have its own address(es), the shop's own address is still offered
         // as an extra option (e.g. an order the shop wants to ship under its own
@@ -472,7 +472,7 @@ public partial class ShipmentCardViewModel : ObservableObject
     /// </summary>
     public bool ShowNoOwnAccountWarning { get; }
 
-    private const string NoOwnAccountMessage = "No UPS account of your own is set up — add one in Settings > Our UPS Accounts.";
+    private const string NoOwnAccountMessage = "No UPS account of your own is set up — add one in Settings > UPS.";
 
     private bool CanShip() => Result is null && ShipDisabledReason is null;
 

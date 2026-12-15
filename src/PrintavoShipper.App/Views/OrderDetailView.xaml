@@ -78,7 +78,7 @@
                             <Run Text="Unrecognized delivery method" FontWeight="Bold" />
                             <Run Text="{Binding DeliveryMethodName, StringFormat=' &quot;{0}&quot;', Mode=OneWay}" />
                             <Run Text="{Binding DefaultCarrierName, StringFormat=' — defaulting to {0} shipping.', Mode=OneWay}" />
-                            <Run Text="Double-check this order's delivery method in Printavo if that's not right, or add the name under Settings &gt; Printavo Workflow &gt; Delivery methods." />
+                            <Run Text="Double-check this order's delivery method in Printavo if that's not right, or add the name under Settings &gt; Printavo &gt; Delivery methods." />
                         </TextBlock>
                     </ui:Card>
 
@@ -86,7 +86,7 @@
                             Visibility="{Binding ShowShipFromNotConfiguredWarning, Converter={StaticResource BoolToVisConverter}}">
                         <TextBlock TextWrapping="Wrap">
                             <Run Text="No shop ship-from address" FontWeight="Bold" />
-                            <Run Text=" — fill in Settings &gt; Default Ship-From Address before shipping for a direct customer, or the carrier will reject the label." />
+                            <Run Text=" — fill in the default ship-from address in Settings &gt; Shipping before shipping for a direct customer, or the carrier will reject the label." />
                         </TextBlock>
                     </ui:Card>
 

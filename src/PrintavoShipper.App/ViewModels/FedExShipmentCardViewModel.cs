@@ -404,7 +404,7 @@ public partial class FedExShipmentCardViewModel : ObservableObject
     /// </summary>
     public bool ShowNoOwnAccountWarning { get; }
 
-    private const string NoOwnAccountMessage = "No FedEx account of your own is set up — add one in Settings > Our FedEx Accounts.";
+    private const string NoOwnAccountMessage = "No FedEx account of your own is set up — add one in Settings > FedEx.";
 
     private bool CanShip() => Result is null && ShipDisabledReason is null;
 

@@ -9,6 +9,29 @@
     <DockPanel>
         <ui:TextBlock DockPanel.Dock="Top" Text="Orders" Style="{StaticResource PageHeaderTextStyle}" />
 
+        <!-- First-run checklist: only what's still missing, gone once there's nothing left. -->
+        <ui:Card DockPanel.Dock="Top" Padding="{StaticResource ContentCardPadding}" Margin="{StaticResource ContentCardMargin}"
+                 Visibility="{Binding SetupSteps.Count, Converter={StaticResource CountToVisConverter}, Mode=OneWay}">
+            <StackPanel>
+                <ui:TextBlock Text="Finish setting up" Style="{StaticResource SectionHeaderTextStyle}" Margin="0" />
+                <ItemsControl ItemsSource="{Binding SetupSteps}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,8,0,0">
+                                <ui:Button DockPanel.Dock="Right" Content="Open Settings" Appearance="Secondary" Padding="12,4" Margin="12,0,0,0" VerticalAlignment="Center"
+                                           Command="{Binding DataContext.OpenSetupStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           CommandParameter="{Binding}" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title, Mode=OneWay}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ui:Card>
+
         <ui:Card DockPanel.Dock="Top" Padding="{StaticResource SearchBarCardPadding}" Margin="{StaticResource SearchBarCardMargin}">
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Order #" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -44,6 +67,7 @@
                             <MultiDataTrigger.Conditions>
                                 <Condition Binding="{Binding Orders.Count}" Value="0" />
                                 <Condition Binding="{Binding IsLoading}" Value="False" />
+                                <Condition Binding="{Binding IsPrintavoConnected}" Value="True" />
                             </MultiDataTrigger.Conditions>
                             <Setter Property="Visibility" Value="Visible" />
                         </MultiDataTrigger>

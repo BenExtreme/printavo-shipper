@@ -16,5 +16,7 @@ public static class ShopSettingsCache
         StaffContacts.Load(settings.StaffMembers);
         BoxSizePresets.Load(settings.BoxSizePresets);
         ShippingFeeCalculator.MarkupPercent = settings.ShippingFeeMarkupPercent;
+        CarrierEnvironments.IsUpsTest = settings.UpsEnvironment != UpsEnvironment.Production;
+        CarrierEnvironments.IsFedExTest = settings.FedExEnvironment != FedExEnvironment.Production;
     }
 }

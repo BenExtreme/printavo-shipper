@@ -13,6 +13,7 @@ public class NavigationService : INavigationService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly Stack<object> _backStack = new();
+    private bool _isLeaving;
 
     public NavigationService(IServiceProvider serviceProvider)
     {
@@ -25,17 +26,36 @@ public class NavigationService : INavigationService
 
     public event Action? CurrentViewModelChanged;
 
-    public void NavigateTo<TViewModel>() where TViewModel : ObservableObject =>
-        NavigateToCore(_serviceProvider.GetRequiredService<TViewModel>());
+    public void NavigateTo<TViewModel>() where TViewModel : ObservableObject => NavigateTo<TViewModel>(_ => { });
 
     public void NavigateTo<TViewModel>(Action<TViewModel> initialize) where TViewModel : ObservableObject
     {
         var viewModel = _serviceProvider.GetRequiredService<TViewModel>();
-        initialize(viewModel);
-        NavigateToCore(viewModel);
+
+        // Reference-equal re-navigation (e.g. re-clicking the already-active
+        // pane item, which resolves the same Scoped-as-singleton instance)
+        // stays put — pushing it would create a redundant back-stack entry
+        // that just re-lands on the same screen.
+        if (ReferenceEquals(CurrentViewModel, viewModel))
+        {
+            initialize(viewModel);
+            return;
+        }
+
+        Leave(() =>
+        {
+            initialize(viewModel);
+            if (CurrentViewModel is not null)
+            {
+                _backStack.Push(CurrentViewModel);
+            }
+
+            CurrentViewModel = viewModel;
+            CurrentViewModelChanged?.Invoke();
+        });
     }
 
-    public void GoBack()
+    public void GoBack() => Leave(() =>
     {
         if (_backStack.Count == 0)
         {
@@ -44,25 +64,39 @@ public class NavigationService : INavigationService
 
         CurrentViewModel = _backStack.Pop();
         CurrentViewModelChanged?.Invoke();
+    });
+
+    public async Task<bool> ConfirmLeaveAsync()
+    {
+        if (CurrentViewModel is not IUnsavedChanges { HasUnsavedChanges: true } screen)
+        {
+            return true;
+        }
+
+        // Saving takes a moment, with the window still clickable — don't ask twice.
+        if (_isLeaving)
+        {
+            return false;
+        }
+
+        _isLeaving = true;
+        try
+        {
+            return await screen.TryLeaveAsync();
+        }
+        finally
+        {
+            _isLeaving = false;
+        }
     }
 
-    private void NavigateToCore(object viewModel)
+    // Runs synchronously unless there's something to ask about: the await
+    // completes immediately when nothing is unsaved.
+    private async void Leave(Action navigate)
     {
-        // Reference-equal re-navigation (e.g. re-clicking the already-active
-        // pane item, which resolves the same Scoped-as-singleton instance)
-        // is a no-op — pushing it would create a redundant back-stack entry
-        // that just re-lands on the same screen.
-        if (ReferenceEquals(CurrentViewModel, viewModel))
+        if (await ConfirmLeaveAsync())
         {
-            return;
+            navigate();
         }
-
-        if (CurrentViewModel is not null)
-        {
-            _backStack.Push(CurrentViewModel);
-        }
-
-        CurrentViewModel = viewModel;
-        CurrentViewModelChanged?.Invoke();
     }
 }

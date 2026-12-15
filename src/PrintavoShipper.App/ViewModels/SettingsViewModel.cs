@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,7 +17,7 @@ using PrintavoShipper.Ups;
 
 namespace PrintavoShipper.App.ViewModels;
 
-public partial class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject, IUnsavedChanges
 {
     private readonly ISettingsService _settingsService;
     private readonly IPrintavoClient _printavoClient;
@@ -30,6 +31,13 @@ public partial class SettingsViewModel : ObservableObject
     private readonly IDialogService _dialogService;
 
     private AppSettings _settings = new();
+
+    /// <summary>FormState() as of the last load — null until the first one finishes.</summary>
+    private string? _savedFormState;
+
+    /// <summary>Bound to the tab strip; set to a SettingsTab to open the screen on that tab.</summary>
+    [ObservableProperty]
+    private int selectedTabIndex;
 
     [ObservableProperty]
     private string? printavoEmail;
@@ -281,6 +289,13 @@ public partial class SettingsViewModel : ObservableObject
         FedExEnvironment = _settings.FedExEnvironment;
         FedExAccountNumber = _settings.FedExAccountNumber;
 
+        // Keep a saved printer Windows doesn't list right now: the picker would
+        // otherwise clear it, and the next save would lose it.
+        if (!string.IsNullOrWhiteSpace(_settings.SelectedPrinterName) && !AvailablePrinters.Contains(_settings.SelectedPrinterName))
+        {
+            AvailablePrinters.Add(_settings.SelectedPrinterName);
+        }
+
         SelectedPrinterName = _settings.SelectedPrinterName;
         LabelPaperMode = _settings.LabelPaperMode;
         ShipmentArchiveIntervalWeeks = _settings.ShipmentArchiveIntervalWeeks;
@@ -311,6 +326,7 @@ public partial class SettingsViewModel : ObservableObject
         }));
         ShippingFeeMarkupPercent = (double)_settings.ShippingFeeMarkupPercent;
         BuildWorkflowRows(SavedWorkflowState());
+        _savedFormState = FormState();
 
         OwnUpsAccounts = new ObservableCollection<OwnUpsAccount>(await _upsAccountRepository.GetAllAsync());
         OwnFedExAccounts = new ObservableCollection<OwnFedExAccount>(await _fedExAccountRepository.GetAllAsync());
@@ -320,6 +336,68 @@ public partial class SettingsViewModel : ObservableObject
         {
             BuildWorkflowRows(CurrentWorkflowState());
         }
+    }
+
+    public bool HasUnsavedChanges => _savedFormState is not null && FormState() != _savedFormState;
+
+    public async Task<bool> TryLeaveAsync()
+    {
+        switch (await _dialogService.AskToSaveAsync("Unsaved Settings", "You changed something in Settings and haven't saved it."))
+        {
+            case SaveChoice.Save:
+                return await TrySaveAsync();
+
+            case SaveChoice.DontSave:
+                PrintavoApiTokenInput = string.Empty;
+                UpsClientIdInput = string.Empty;
+                UpsClientSecretInput = string.Empty;
+                FedExClientIdInput = string.Empty;
+                FedExClientSecretInput = string.Empty;
+                StatusMessage = string.Empty;
+                ErrorMessage = string.Empty;
+                await LoadAsync();
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Everything TrySaveAsync would store, as one comparable string. Statuses
+    /// and staff go in by id, since their names change when Printavo's own
+    /// lists arrive; blank and null count as the same, since text boxes don't
+    /// tell them apart.
+    /// </summary>
+    private string FormState()
+    {
+        var workflow = CurrentWorkflowState();
+        string?[] text =
+        [
+            PrintavoEmail, PrintavoApiTokenInput, UpsClientIdInput, UpsClientSecretInput, UpsMerchantId,
+            FedExClientIdInput, FedExClientSecretInput, FedExAccountNumber, SelectedPrinterName,
+            DefaultShipFromCompanyName, DefaultShipFromAttentionName, DefaultShipFromAddress1, DefaultShipFromAddress2,
+            DefaultShipFromCity, DefaultShipFromState, DefaultShipFromPostalCode, DefaultShipFromCountryCode, DefaultShipFromPhoneNumber,
+            UpsDeliveryMethodNames, FedExDeliveryMethodNames, PickupDeliveryMethodNames, workflow.ShippingCostTaskAssigneeUserId
+        ];
+        return JsonSerializer.Serialize(new
+        {
+            Text = text.Select(t => t ?? string.Empty),
+            UpsEnvironment,
+            FedExEnvironment,
+            LabelPaperMode,
+            DefaultCarrier,
+            ShipmentArchiveIntervalWeeks,
+            CheckForUpdates,
+            ShippingFeeMarkupPercent,
+            ShopLogoImage,
+            Shipping = workflow.ShippingStatuses.Select(s => s.Id),
+            Pickup = workflow.PickupStatuses.Select(s => s.Id),
+            Hidden = workflow.HiddenOrderStatuses.Select(s => s.Id),
+            Staff = workflow.StaffMembers.Select(s => new { s.PrintavoUserId, s.NotifyEmail }),
+            workflow.ShippingCostTaskToOrderOwner,
+            Boxes = BoxPresets.Select(p => new { p.Name, p.LengthIn, p.WidthIn, p.HeightIn, p.WeightLbs })
+        });
     }
 
     /// <summary>The Printavo Workflow picks, as saved or as currently edited on screen.</summary>

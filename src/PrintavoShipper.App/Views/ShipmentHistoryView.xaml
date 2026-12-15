@@ -22,9 +22,9 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                     <TextBlock Text="Export" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <DatePicker SelectedDate="{Binding ExportFrom}" Width="130" VerticalAlignment="Center" />
+                    <DatePicker SelectedDate="{Binding ExportFrom}" SelectedDateFormat="Short" Width="140" VerticalAlignment="Center" />
                     <TextBlock Text="to" VerticalAlignment="Center" Margin="8,0" />
-                    <DatePicker SelectedDate="{Binding ExportTo}" Width="130" VerticalAlignment="Center" />
+                    <DatePicker SelectedDate="{Binding ExportTo}" SelectedDateFormat="Short" Width="140" VerticalAlignment="Center" />
                     <ui:Button Content="Export to CSV..." Appearance="Secondary" Command="{Binding ExportCsvCommand}" Margin="8,0,0,0" Padding="12,4"
                                ToolTip="Includes shipments already moved to the archive" />
                 </StackPanel>
@@ -151,7 +151,7 @@
                 <DataGridTextColumn Header="Service" Binding="{Binding ServiceLevelName}" Width="110" />
                 <DataGridTextColumn Header="Tracking" Binding="{Binding FirstTrackingNumber}" Width="150" />
                 <DataGridTextColumn Header="Cost" Binding="{Binding TotalCost, StringFormat={}{0:C}}" Width="70" />
-                <DataGridTextColumn Header="Status" Binding="{Binding StatusText, Mode=OneWay}" Width="110" />
+                <DataGridTextColumn Header="Status" Binding="{Binding StatusText, Mode=OneWay}" Width="135" />
                 <DataGridTextColumn Header="Shipped" Binding="{Binding LocalCreatedAt, StringFormat={}{0:M/d/yy h:mm tt}}" Width="120" />
                 <DataGridCheckBoxColumn Header="Needs Sync" Binding="{Binding NeedsPrintavoWriteBack, Mode=OneWay}" Width="80" />
                 <DataGridTemplateColumn Header="Actions" Width="420">

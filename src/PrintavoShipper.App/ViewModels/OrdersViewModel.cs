@@ -13,6 +13,8 @@ public partial class OrdersViewModel : ObservableObject
     private readonly IPrintavoClient _printavoClient;
     private readonly INavigationService _navigationService;
     private readonly ISettingsService _settingsService;
+    private readonly IUpsAccountRepository _upsAccountRepository;
+    private readonly IFedExAccountRepository _fedExAccountRepository;
 
     [ObservableProperty]
     private string searchText = string.Empty;
@@ -33,15 +35,30 @@ public partial class OrdersViewModel : ObservableObject
     [ObservableProperty]
     private bool resultsTruncated;
 
+    /// <summary>What a new shop still has to set up; the checklist disappears once this is empty.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<SetupStep> setupSteps = [];
+
+    /// <summary>False until Printavo is set up — there's nothing to search, and the checklist says what to do.</summary>
+    [ObservableProperty]
+    private bool isPrintavoConnected = true;
+
     private const int TargetVisibleOrders = 25;
 
     private CancellationTokenSource? _searchCts;
 
-    public OrdersViewModel(IPrintavoClient printavoClient, INavigationService navigationService, ISettingsService settingsService)
+    public OrdersViewModel(
+        IPrintavoClient printavoClient,
+        INavigationService navigationService,
+        ISettingsService settingsService,
+        IUpsAccountRepository upsAccountRepository,
+        IFedExAccountRepository fedExAccountRepository)
     {
         _printavoClient = printavoClient;
         _navigationService = navigationService;
         _settingsService = settingsService;
+        _upsAccountRepository = upsAccountRepository;
+        _fedExAccountRepository = fedExAccountRepository;
 
         // OrdersViewModel is a session-long Scoped instance reused across
         // every visit to the Orders screen (see App.xaml.cs), and
@@ -54,10 +71,30 @@ public partial class OrdersViewModel : ObservableObject
         {
             if (ReferenceEquals(_navigationService.CurrentViewModel, this))
             {
+                _ = RefreshSetupStepsAsync();
                 _ = SearchAsync();
             }
         };
     }
+
+    private async Task RefreshSetupStepsAsync()
+    {
+        try
+        {
+            var settings = await _settingsService.GetSettingsAsync();
+            var hasUpsAccount = (await _upsAccountRepository.GetAllAsync()).Count > 0;
+            var hasFedExAccount = (await _fedExAccountRepository.GetAllAsync()).Count > 0;
+            SetupSteps = SetupChecklist.GetMissing(settings, hasUpsAccount, hasFedExAccount);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Couldn't check the setup: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenSetupStep(SetupStep step) =>
+        _navigationService.NavigateTo<SettingsViewModel>(vm => vm.SelectedTabIndex = (int)step.Tab);
 
     [RelayCommand]
     private async Task SearchAsync()
@@ -81,6 +118,12 @@ public partial class OrdersViewModel : ObservableObject
             // 25-row page cap doesn't fill up with orders that would just get
             // hidden anyway.
             var settings = await _settingsService.GetSettingsAsync(cts.Token);
+            IsPrintavoConnected = SetupChecklist.IsPrintavoConnected(settings);
+            if (!IsPrintavoConnected)
+            {
+                return;
+            }
+
             var hiddenStatusIds = settings.HiddenOrderStatuses.Select(s => s.Id).ToList();
             var query = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText;
             var result = await _printavoClient.SearchOrdersAsync(query, hiddenStatusIds, first: TargetVisibleOrders, ct: cts.Token);

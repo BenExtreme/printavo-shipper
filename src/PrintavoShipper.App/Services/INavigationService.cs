@@ -15,4 +15,7 @@ public interface INavigationService
     void NavigateTo<TViewModel>(Action<TViewModel> initialize) where TViewModel : ObservableObject;
 
     void GoBack();
+
+    /// <summary>True if the current screen can be left: nothing unsaved, or the person saved or discarded it. NavigateTo and GoBack check this themselves; closing the app has to ask.</summary>
+    Task<bool> ConfirmLeaveAsync();
 }

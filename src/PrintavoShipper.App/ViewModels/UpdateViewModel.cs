@@ -24,6 +24,7 @@ public partial class UpdateViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly IShippingWorkflowService _workflowService;
     private readonly IDialogService _dialogService;
+    private readonly INavigationService _navigationService;
     private readonly ILogger<UpdateViewModel> _logger;
     private DispatcherTimer? _timer;
 
@@ -73,12 +74,14 @@ public partial class UpdateViewModel : ObservableObject
         ISettingsService settingsService,
         IShippingWorkflowService workflowService,
         IDialogService dialogService,
+        INavigationService navigationService,
         ILogger<UpdateViewModel> logger)
     {
         _updateService = updateService;
         _settingsService = settingsService;
         _workflowService = workflowService;
         _dialogService = dialogService;
+        _navigationService = navigationService;
         _logger = logger;
         CurrentVersionText = $"Version {updateService.CurrentVersion}";
     }
@@ -198,6 +201,12 @@ public partial class UpdateViewModel : ObservableObject
             if (!await _dialogService.ConfirmAsync(
                 "Restart to Update",
                 $"Version {update.Version} is ready. Printavo Shipper will close and reopen, which takes a few seconds. Anything entered on a shipment you haven't shipped yet will be lost.\n\nRestart now?"))
+            {
+                return;
+            }
+
+            // Shutdown() below can't be cancelled by the window, so unsaved settings are asked about here.
+            if (!await _navigationService.ConfirmLeaveAsync())
             {
                 return;
             }

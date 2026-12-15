@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using PrintavoShipper.App.Services;
 using PrintavoShipper.App.ViewModels;
 using PrintavoShipper.Core.Interfaces;
 using Wpf.Ui.Controls;
@@ -12,12 +13,15 @@ public partial class MainWindow : FluentWindow
 {
     private readonly ShellViewModel _viewModel;
     private readonly ISettingsService _settingsService;
+    private readonly INavigationService _navigationService;
+    private bool _closeConfirmed;
 
-    public MainWindow(ShellViewModel viewModel, ISettingsService settingsService)
+    public MainWindow(ShellViewModel viewModel, ISettingsService settingsService, INavigationService navigationService)
     {
         InitializeComponent();
         _viewModel = viewModel;
         _settingsService = settingsService;
+        _navigationService = navigationService;
         DataContext = viewModel;
 
         // Follows Windows' light/dark setting (and live-switches if it
@@ -93,6 +97,22 @@ public partial class MainWindow : FluentWindow
 
     private void OnWindowClosing(object? sender, CancelEventArgs e)
     {
+        if (!_closeConfirmed && _navigationService.CurrentViewModel is IUnsavedChanges { HasUnsavedChanges: true })
+        {
+            // The question can't be asked from inside Closing (a window that's
+            // closing can't own a dialog), so cancel, ask, then close again.
+            e.Cancel = true;
+            Dispatcher.InvokeAsync(async () =>
+            {
+                if (await _navigationService.ConfirmLeaveAsync())
+                {
+                    _closeConfirmed = true;
+                    Close();
+                }
+            });
+            return;
+        }
+
         var isMaximized = WindowState == WindowState.Maximized;
         // RestoreBounds reflects the un-maximized size/position even while
         // currently maximized — saving raw Width/Left etc. while maximized

@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:vm="clr-namespace:PrintavoShipper.App.ViewModels"
+             xmlns:services="clr-namespace:PrintavoShipper.App.Services"
              xmlns:coremodels="clr-namespace:PrintavoShipper.Core.Models;assembly=PrintavoShipper.Core"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              mc:Ignorable="d">
@@ -54,6 +55,15 @@
                 <ui:Button Grid.Column="2" Content="Remove" Appearance="Secondary" Command="{Binding RemoveCommand}" Padding="8,3" FontSize="11"
                         Visibility="{Binding Result, Converter={StaticResource InverseNullToVisConverter}}" />
             </Grid>
+            <!-- Static path: follows Settings even on a card that's already open. -->
+            <Border Visibility="{Binding Path=(services:CarrierEnvironments.IsUpsTest), Converter={StaticResource BoolToVisConverter}}"
+                    Background="{DynamicResource SystemFillColorCautionBackgroundBrush}" BorderBrush="{DynamicResource SystemFillColorCautionBrush}"
+                    BorderThickness="1" CornerRadius="4" Padding="10,6" Margin="0,4,0,8">
+                <TextBlock TextWrapping="Wrap">
+                    <Run Text="TEST MODE: this label can't be used to ship." FontWeight="Bold" />
+                    <Run Text=" To ship for real, set Environment to Production in Settings &gt; UPS." />
+                </TextBlock>
+            </Border>
             <!-- No own account at all: the carrier rejects any shipment without one, even third-party billed -->
             <ui:Card Visibility="{Binding ShowNoOwnAccountWarning, Converter={StaticResource BoolToVisConverter}}"
                      Background="{DynamicResource SystemFillColorCautionBackgroundBrush}"
@@ -61,14 +71,14 @@
                      Padding="10" Margin="0,4,0,8">
                 <TextBlock TextWrapping="Wrap">
                     <Run Text="Add your own UPS account before shipping." FontWeight="Bold" />
-                    <Run Text=" UPS requires your own account as the shipper, even when a third party pays. Add one under Settings &gt; Our UPS Accounts, then reopen this order." />
+                    <Run Text=" UPS requires your own account as the shipper, even when a third party pays. Add one under Settings &gt; UPS, then reopen this order." />
                 </TextBlock>
             </ui:Card>
             <!-- Collapsed: one summary line in place of the whole card body -->
             <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource InverseBoolToVisConverter}}">
                 <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="24,0,0,0" TextWrapping="Wrap"
                            Visibility="{Binding Result, Converter={StaticResource NullToVisConverter}}">
-                    <Run Text="{Binding Result.Status, StringFormat='Shipment {0}', Mode=OneWay}" FontWeight="SemiBold" />
+                    <Run Text="{Binding Result.StatusText, StringFormat='Shipment {0}', Mode=OneWay}" FontWeight="SemiBold" />
                     <Run Text=" · " />
                     <Run Text="{Binding Result.ServiceLevelName, Mode=OneWay}" />
                     <Run Text=" · " />
