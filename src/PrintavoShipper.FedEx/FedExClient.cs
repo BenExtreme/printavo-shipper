@@ -70,7 +70,8 @@ public class FedExClient : IFedExClient
                 d.ServiceName ?? FedExServiceLevels.NameForCode(d.ServiceType ?? string.Empty),
                 rated?.TotalNetCharge,
                 rated?.Currency,
-                null);
+                null,
+                PublishedCost: d.RatedShipmentDetails.FirstOrDefault(r => r.RateType == "LIST")?.TotalNetCharge);
         }).ToList();
     }
 

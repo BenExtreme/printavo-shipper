@@ -286,20 +286,7 @@ public partial class ShipmentCardViewModel : ObservableObject
         get
         {
             var quote = RatesAreCurrent ? SelectedRateQuote : null;
-            if (quote?.TotalCost is not { } negotiated)
-            {
-                return "Get Rates to see the fee.";
-            }
-
-            var fee = ShippingFeeCalculator.Calculate(negotiated, quote.PublishedCost, ShippingFeeBasis);
-            if (ShippingFeeCalculator.UsesPublishedRate(negotiated, quote.PublishedCost, ShippingFeeBasis))
-            {
-                return $"Invoice fee: {fee:C} (published rate)";
-            }
-
-            var noDiscountNote = ShippingFeeBasis == ShippingFeeRateBasis.Published ? "; published rate is no higher" : string.Empty;
-            var markup = ShippingFeeCalculator.MarkupPercent == 0 ? string.Empty : $" + {ShippingFeeCalculator.MarkupPercent:0.##}%";
-            return $"Invoice fee: {fee:C} (negotiated {negotiated:C}{markup}{noDiscountNote})";
+            return ShippingFeeCalculator.Describe(quote?.TotalCost, quote?.PublishedCost, ShippingFeeBasis);
         }
     }
 
@@ -768,21 +755,8 @@ public partial class ShipmentCardViewModel : ObservableObject
     /// <summary>False once both applicable Printavo write-back steps have succeeded — hides the retry button.</summary>
     public bool ShowPrintavoRetryButton => Result?.NeedsPrintavoWriteBack ?? false;
 
-    /// <summary>Small status line for the result area — read once per Ship/Retry rather than bound directly to Result's own properties, since ShipmentRecord isn't INotifyPropertyChanged and RetryPrintavoWriteBackAsync mutates it in place (same reference back from SaveAsync), which wouldn't otherwise refresh a nested Result.X binding.</summary>
-    public string PrintavoSyncStatus => Result switch
-    {
-        null => string.Empty,
-        { UseCombinedTaskWriteBack: true } r => $"Printavo: {(string.IsNullOrWhiteSpace(r.PrintavoTaskId) ? "task not created" : "task created")}{InvoiceFeeSyncSuffix(r)}",
-        { BillingType: ShipmentBillingType.OwnAccount } r => $"Printavo: {(string.IsNullOrWhiteSpace(r.PrintavoTaskId) ? "task not created" : "task created")}; {(r.CustomerNoteAppended ? "customer note updated" : "customer note not updated")}{InvoiceFeeSyncSuffix(r)}",
-        var r => $"Printavo: {(r.CustomerNoteAppended ? "customer note updated" : "customer note not updated")}{InvoiceFeeSyncSuffix(r)}"
-    };
-
-    private static string InvoiceFeeSyncSuffix(ShipmentRecord r) => r switch
-    {
-        { InvoiceFeeAmount: null } => string.Empty,
-        { Status: ShipmentStatus.Voided } => string.IsNullOrWhiteSpace(r.PrintavoFeeId) ? "; shipping fee removed" : "; shipping fee NOT removed",
-        _ => string.IsNullOrWhiteSpace(r.PrintavoFeeId) ? "; shipping fee not added" : "; shipping fee added"
-    };
+    /// <summary>Small status line for the result area — refreshed by hand after Ship/Retry/Void, since ShipmentRecord isn't INotifyPropertyChanged and those hand back the same instance.</summary>
+    public string PrintavoSyncStatus => PrintavoSyncText.Describe(Result);
 
     private bool CanRetryPrintavoWriteBack() => !IsBusy && ShowPrintavoRetryButton;
 
@@ -1136,7 +1110,7 @@ public partial class ShipmentCardViewModel : ObservableObject
             return;
         }
 
-        if (!await _dialogService.ConfirmAsync("Void Shipment", "Void this shipment? This cannot be undone."))
+        if (!await _dialogService.ConfirmAsync("Void Shipment", VoidConfirmation.Message))
         {
             return;
         }
@@ -1159,6 +1133,7 @@ public partial class ShipmentCardViewModel : ObservableObject
             OnPropertyChanged(nameof(PrintavoSyncStatus));
             RetryPrintavoWriteBackCommand.NotifyCanExecuteChanged();
             PrintavoWriteBackWarning = warning;
+            _onPrintavoWriteBack?.Invoke();
         }
         catch (Exception ex)
         {

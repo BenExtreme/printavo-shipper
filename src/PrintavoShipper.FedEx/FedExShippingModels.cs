@@ -62,7 +62,8 @@ public record FedExShipmentResult(
 
 /// <summary>
 /// AccountLabel/AccountNumber are populated by the caller (not by
-/// IFedExClient itself), same convention as UpsRateQuote.
+/// IFedExClient itself), same convention as UpsRateQuote. TotalCost is the
+/// account's own rate; PublishedCost is FedEx's list rate.
 /// </summary>
 public record FedExRateQuote(
     string ServiceType,
@@ -71,7 +72,11 @@ public record FedExRateQuote(
     string? CurrencyCode,
     int? BusinessDaysInTransit,
     string? AccountLabel = null,
-    string? AccountNumber = null);
+    string? AccountNumber = null,
+    decimal? PublishedCost = null)
+{
+    public bool HasDiscount => PublishedCost is not null && TotalCost is not null && PublishedCost > TotalCost;
+}
 
 public enum FedExAddressClassification
 {

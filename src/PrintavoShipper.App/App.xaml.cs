@@ -224,6 +224,7 @@ public partial class App : Application
         services.AddScoped<IFedExAccountRepository, FedExAccountRepository>();
         services.AddScoped<IShipmentRepository, ShipmentRepository>();
         services.AddScoped<IShipmentArchiveService, ShipmentArchiveService>();
+        services.AddScoped<IShipmentExportService, ShipmentExportService>();
         services.AddScoped<IContractorProvisioningService, ContractorProvisioningService>();
         services.AddScoped<IShippingWorkflowService, ShippingWorkflowService>();
         services.AddSingleton<ILabelPrintService, PrintavoShipper.Core.Printing.LabelPrintService>();

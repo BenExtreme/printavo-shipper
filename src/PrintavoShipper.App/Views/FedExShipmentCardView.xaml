@@ -234,6 +234,20 @@
                          PlaceholderText="e.g. DESIGN 1 &amp; DESIGN 2" />
                 <TextBlock Text="Shown after the tracking number in the customer note, in parentheses." Foreground="{DynamicResource TextFillColorTertiaryBrush}" FontSize="11" Margin="0,0,0,10" />
 
+                <!-- Own-account, order-linked cards only (third-party billing is already paid by the customer). -->
+                <StackPanel Visibility="{Binding CanAddShippingToInvoice, Converter={StaticResource BoolToVisConverter}}" Margin="0,0,0,10">
+                    <CheckBox Content="Add Shipping Cost To Invoice" IsChecked="{Binding AddShippingToInvoice}" />
+                    <StackPanel Margin="28,4,0,0" Visibility="{Binding AddShippingToInvoice, Converter={StaticResource BoolToVisConverter}}">
+                        <!-- No GroupName: sibling RadioButtons in one panel group on their own, while a shared
+                             GroupName would tie these together across every card on the order screen. -->
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="Negotiated Rate" IsChecked="{Binding UseNegotiatedFeeRate}" Margin="0,0,16,0" />
+                            <RadioButton Content="Published Rate" IsChecked="{Binding UsePublishedFeeRate}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ShippingFeePreview}" Foreground="{DynamicResource TextFillColorTertiaryBrush}" FontSize="11" Margin="0,2,0,0" />
+                    </StackPanel>
+                </StackPanel>
+
                 <ui:TextBlock Text="Packages (box size / weight lbs / L / W / H in)" Style="{StaticResource FieldLabelTextStyle}" Margin="0,0,0,4" />
                 <ItemsControl ItemsSource="{Binding Packages}" AlternationCount="1000">
                     <ItemsControl.ItemTemplate>
@@ -310,9 +324,13 @@
                                     <TextBlock Text="{Binding ServiceDescription}" FontWeight="Bold" />
                                     <TextBlock Text=" — " />
                                     <TextBlock Text="{Binding TotalCost, StringFormat='{}{0:C}'}" />
-                                    <TextBlock Text=" (" />
-                                    <TextBlock Text="{Binding BusinessDaysInTransit}" />
-                                    <TextBlock Text=" business day(s))" />
+                                    <!-- FedEx list rate, shown only when the account's own rate above is lower. -->
+                                    <TextBlock Text="{Binding PublishedCost, StringFormat=' ({0:C})', Mode=OneWay}"
+                                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextDecorations="Strikethrough"
+                                               ToolTip="FedEx published rate"
+                                               Visibility="{Binding HasDiscount, Converter={StaticResource BoolToVisConverter}, Mode=OneWay}" />
+                                    <TextBlock Text="{Binding BusinessDaysInTransit, StringFormat=' ({0} business day(s))', Mode=OneWay}"
+                                               Visibility="{Binding BusinessDaysInTransit, Converter={StaticResource NullToVisConverter}, Mode=OneWay}" />
                                 </StackPanel>
                             </ui:Button>
                         </DataTemplate>
@@ -324,9 +342,11 @@
             <ui:Card Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}" Padding="10" Margin="0,0,0,4"
                     Visibility="{Binding Result, Converter={StaticResource NullToVisConverter}}">
                 <StackPanel>
-                    <TextBlock FontWeight="Bold" Text="{Binding Result.Status, StringFormat='Shipment {0}'}" />
+                    <TextBlock FontWeight="Bold" Text="{Binding Result.StatusText, StringFormat='Shipment {0}', Mode=OneWay}" />
                     <TextBlock Text="{Binding Result.FirstTrackingNumber, StringFormat='Tracking: {0}'}" Margin="0,4,0,0" />
                     <TextBlock Text="{Binding Result.TotalCost, StringFormat='Cost: {0:C}'}" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding Result.InvoiceFeeAmount, StringFormat='Invoice fee: {0:C}', Mode=OneWay}" Margin="0,2,0,0"
+                               Visibility="{Binding Result.InvoiceFeeAmount, Converter={StaticResource NullToVisConverter}, Mode=OneWay}" />
                     <TextBlock Text="{Binding Result.ServiceLevelName}" Margin="0,2,0,0" />
                     <TextBlock Margin="0,2,0,0" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                         <Run Text="{Binding Result.ReferenceNumber1, StringFormat='Ref 1 (PO): {0}', Mode=OneWay}" />

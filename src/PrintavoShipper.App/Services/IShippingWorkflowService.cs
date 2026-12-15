@@ -69,7 +69,8 @@ public record FedExShipAndPrintInput(
     bool HasMultipleShipToAddresses = false,
     string? Notes = null,
     bool UseCombinedTaskWriteBack = false,
-    decimal? RatedCost = null);
+    decimal? RatedCost = null,
+    decimal? InvoiceFeeAmount = null);
 
 /// <summary>Result of a "Ship &amp; Print Label" attempt. The carrier purchase, the local print, and the Printavo write-back are reported separately, since a failure in any later step must never look like the (already billed) shipment itself failed.</summary>
 public record ShipAndPrintOutcome(ShipmentRecord ShipmentRecord, string? PrintWarning, string? PrintavoWriteBackWarning);
@@ -94,7 +95,7 @@ public interface IShippingWorkflowService
 
     Task<ShipAndPrintOutcome> ShipAndPrintAsync(FedExShipAndPrintInput input, CancellationToken ct = default);
 
-    /// <summary>Voids a shipment via whichever carrier's client matches record.Carrier, then removes its Shipping fee from the Printavo invoice if it added one. A failed fee removal comes back as Warning rather than throwing — the carrier void has already happened by then.</summary>
+    /// <summary>Voids a shipment via whichever carrier's client matches record.Carrier, then takes everything it added to the Printavo order back off: the tracking bullet in the customer note, the shipping-cost task, and the Shipping fee. Anything that couldn't be removed comes back as Warning rather than throwing — the carrier void has already happened by then.</summary>
     Task<(ShipmentRecord Record, string? Warning)> VoidShipmentAsync(ShipmentRecord record, CancellationToken ct = default);
 
     Task ReprintAsync(ShipmentRecord record, CancellationToken ct = default);

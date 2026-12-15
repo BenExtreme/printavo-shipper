@@ -88,6 +88,12 @@ public class ShipmentRepository : IShipmentRepository
         return await q.OrderByDescending(s => s.Id).Take(take).ToListAsync(ct);
     }
 
+    public async Task<List<ShipmentRecord>> GetAllAsync(CancellationToken ct = default)
+    {
+        using var db = await _dbContextFactory.CreateDbContextAsync(ct);
+        return await db.ShipmentRecords.Include(s => s.Packages).AsNoTracking().ToListAsync(ct);
+    }
+
     public async Task<List<ShipmentRecord>> GetEligibleForArchiveAsync(DateTimeOffset cutoff, CancellationToken ct = default)
     {
         using var db = await _dbContextFactory.CreateDbContextAsync(ct);

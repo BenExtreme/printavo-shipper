@@ -399,7 +399,7 @@
             <ui:Card Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}" Padding="10" Margin="0,0,0,4"
                     Visibility="{Binding Result, Converter={StaticResource NullToVisConverter}}">
                 <StackPanel>
-                    <TextBlock FontWeight="Bold" Text="{Binding Result.Status, StringFormat='Shipment {0}'}" />
+                    <TextBlock FontWeight="Bold" Text="{Binding Result.StatusText, StringFormat='Shipment {0}', Mode=OneWay}" />
                     <TextBlock Text="{Binding Result.FirstTrackingNumber, StringFormat='Tracking: {0}'}" Margin="0,4,0,0" />
                     <TextBlock Text="{Binding Result.TotalCost, StringFormat='Cost: {0:C}'}" Margin="0,2,0,0" />
                     <TextBlock Text="{Binding Result.InvoiceFeeAmount, StringFormat='Invoice fee: {0:C}', Mode=OneWay}" Margin="0,2,0,0"

@@ -157,6 +157,11 @@ public class ShipmentRecord
         }
     }
 
+    /// <summary>Status for display, marking test shipments so they're never mistaken for real ones.</summary>
+    [NotMapped]
+    [JsonIgnore]
+    public string StatusText => IsTestShipment ? $"{Status} (test)" : Status.ToString();
+
     /// <summary>CreatedAt converted to the workstation's local time zone, for display/grouping. CreatedAt itself stays UTC (correct for the stored audit trail) — this is a display-boundary conversion only.</summary>
     [NotMapped]
     public DateTimeOffset LocalCreatedAt => CreatedAt.ToLocalTime();

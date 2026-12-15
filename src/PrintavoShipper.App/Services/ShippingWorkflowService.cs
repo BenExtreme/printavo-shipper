@@ -83,9 +83,12 @@ public class ShippingWorkflowService : IShippingWorkflowService
             input.QuantumViewPrimaryEmail,
             input.QuantumViewSecondaryEmail);
 
+        // Read before buying: nothing after the purchase should be able to fail it.
+        var isTest = (await _settingsService.GetSettingsAsync(ct)).UpsEnvironment != UpsEnvironment.Production;
         var result = await _upsClient.CreateShipmentAsync(upsRequest, ct);
         var warnings = new List<string>();
         var record = BuildShipmentRecord(input, result, warnings);
+        record.IsTestShipment = isTest;
         var labelBytesByPackage = result.Packages.Select(p => p.LabelImageBytes).ToList();
 
         return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Gif, warnings, ct);
@@ -108,9 +111,11 @@ public class ShippingWorkflowService : IShippingWorkflowService
             input.ReferenceNumber1,
             input.ReferenceNumber2);
 
+        var isTest = (await _settingsService.GetSettingsAsync(ct)).FedExEnvironment != FedExEnvironment.Production;
         var result = await _fedExClient.CreateShipmentAsync(fedExRequest, ct);
         var warnings = new List<string>();
         var record = BuildShipmentRecord(input, result, warnings);
+        record.IsTestShipment = isTest;
         var labelBytesByPackage = result.Packages.Select(p => p.LabelImageBytes).ToList();
 
         return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Pdf, warnings, ct);
@@ -384,16 +389,7 @@ public class ShippingWorkflowService : IShippingWorkflowService
             // the note the order screen loaded earlier: it could be stale,
             // and would drop tracking lines added since it was fetched.
             var currentNote = await _printavoClient.GetCustomerNoteAsync(record.PrintavoOrderId, ct);
-            var item = BuildTrackingNoteItem(record);
-            // A note already opening with a bulleted list (typically an
-            // earlier shipment's tracking bullet) gets this one inserted as
-            // its first item, so repeat shipments stack into one list instead
-            // of a run of separate single-item lists.
-            const string listOpen = "<ul>";
-            var newNote = currentNote.StartsWith(listOpen, StringComparison.OrdinalIgnoreCase)
-                ? listOpen + item + currentNote[listOpen.Length..]
-                : $"{listOpen}{item}</ul>{currentNote}";
-            await _printavoClient.UpdateCustomerNoteAsync(record.PrintavoOrderId, newNote, ct);
+            await _printavoClient.UpdateCustomerNoteAsync(record.PrintavoOrderId, TrackingNote.Prepend(currentNote, record), ct);
             record.CustomerNoteAppended = true;
             return null;
         }
@@ -419,38 +415,6 @@ public class ShippingWorkflowService : IShippingWorkflowService
         // tracking number into this same line rather than a customerNote.
         var trackingText = record.FirstTrackingNumber ?? "n/a";
         return $"{baseText} — Tracking {trackingText}";
-    }
-
-    /// <summary>
-    /// One bullet (an li, wrapped into a list by the caller) per shipment,
-    /// matching this shop's existing customerNote
-    /// shorthand convention (short, all-caps flags like "SPLIT SHIPS - SEE
-    /// BELOW"). An order with only one possible ship-to address just gets
-    /// the method and tracking number; an order with multiple ship-to
-    /// addresses available (customAddresses on the order) is prefixed with
-    /// which address this particular shipment went to, since staff need to
-    /// tell the accumulated lines apart. Only the first package's tracking
-    /// number is shown (multi-box shipments all travel together, so
-    /// customers only need one number to track the shipment) and it's
-    /// bolded for visibility. Prepended (not appended) so the most recent
-    /// shipment is always the first thing the customer sees. An optional
-    /// staff note (e.g. "DESIGN 1 & DESIGN 2") is appended in parentheses
-    /// after the tracking number — HTML-encoded since it's free text
-    /// landing straight in an HTML field.
-    /// </summary>
-    private static string BuildTrackingNoteItem(ShipmentRecord record)
-    {
-        var trackingText = record.FirstTrackingNumber ?? "n/a";
-        var service = record.ServiceLevelName.ToUpperInvariant();
-        var notesSuffix = string.IsNullOrWhiteSpace(record.Notes)
-            ? string.Empty
-            : $" ({System.Net.WebUtility.HtmlEncode(record.Notes.Trim())})";
-
-        var line = record.HasMultipleShipToAddresses && !string.IsNullOrWhiteSpace(record.ShipToLabel)
-            ? $"{record.ShipToLabel.ToUpperInvariant()} - {service}: <strong>{trackingText}</strong>{notesSuffix}"
-            : $"{service}: <strong>{trackingText}</strong>{notesSuffix}";
-
-        return $"<li>{line}</li>";
     }
 
     public Task<(ShipmentRecord Record, string? Warning)> VoidShipmentAsync(ShipmentRecord record, CancellationToken ct = default) =>
@@ -486,23 +450,87 @@ public class ShippingWorkflowService : IShippingWorkflowService
         record.Status = ShipmentStatus.Voided;
         record.VoidedAt = DateTimeOffset.UtcNow;
 
-        // The label is already voided at the carrier, so a failure here must
-        // never look like the void itself failed — it's reported alongside.
-        string? warning = null;
-        if (!string.IsNullOrWhiteSpace(record.PrintavoFeeId))
+        // Saved before the Printavo cleanup: the carrier void can't be undone,
+        // so it must be on record whatever happens next.
+        await _shipmentRepository.SaveAsync(record, ct);
+
+        // Likewise a cleanup failure must never look like the void itself
+        // failed — it's reported alongside. The steps are independent.
+        var noteWarning = RemoveTrackingNoteAsync(record, ct);
+        var taskWarning = DeleteShippingCostTaskAsync(record, ct);
+        var feeWarning = RemoveInvoiceFeeAsync(record, ct);
+        await Task.WhenAll(noteWarning, taskWarning, feeWarning);
+        await _shipmentRepository.SaveAsync(record, ct);
+
+        var warnings = new[] { await noteWarning, await taskWarning, await feeWarning }.OfType<string>().ToList();
+        return (record, warnings.Count > 0 ? $"The shipment was voided, but not everything came off the Printavo order. {string.Join(" ", warnings)}" : null);
+    }
+
+    private async Task<string?> RemoveTrackingNoteAsync(ShipmentRecord record, CancellationToken ct)
+    {
+        if (!record.CustomerNoteAppended)
         {
-            try
-            {
-                await _printavoClient.DeleteFeeAsync(record.PrintavoFeeId, ct);
-                record.PrintavoFeeId = null;
-            }
-            catch (Exception ex)
-            {
-                warning = $"Shipment voided, but its Shipping fee couldn't be removed from the Printavo invoice — remove it there by hand: {ex.Message}";
-            }
+            return null;
         }
 
-        return (await _shipmentRepository.SaveAsync(record, ct), warning);
+        try
+        {
+            // Read fresh right before writing, same as PrependTrackingNoteAsync.
+            var currentNote = await _printavoClient.GetCustomerNoteAsync(record.PrintavoOrderId, ct);
+            switch (TrackingNote.TryRemove(currentNote, record, out var newNote))
+            {
+                case TrackingNote.RemovalResult.ChangedByHand:
+                    return $"The customer note was edited by hand, so remove tracking number {record.FirstTrackingNumber} from it yourself.";
+                case TrackingNote.RemovalResult.Removed:
+                    await _printavoClient.UpdateCustomerNoteAsync(record.PrintavoOrderId, newNote, ct);
+                    break;
+            }
+
+            record.CustomerNoteAppended = false;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"Remove tracking number {record.FirstTrackingNumber} from the customer note yourself ({ex.Message}).";
+        }
+    }
+
+    private async Task<string?> DeleteShippingCostTaskAsync(ShipmentRecord record, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(record.PrintavoTaskId))
+        {
+            return null;
+        }
+
+        try
+        {
+            await _printavoClient.DeleteTaskAsync(record.PrintavoTaskId, ct);
+            record.PrintavoTaskId = null;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"Delete its shipping-cost task yourself if it's still there ({ex.Message}).";
+        }
+    }
+
+    private async Task<string?> RemoveInvoiceFeeAsync(ShipmentRecord record, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(record.PrintavoFeeId))
+        {
+            return null;
+        }
+
+        try
+        {
+            await _printavoClient.DeleteFeeAsync(record.PrintavoFeeId, ct);
+            record.PrintavoFeeId = null;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"Remove its Shipping fee from the invoice yourself ({ex.Message}).";
+        }
     }
 
     public async Task ReprintAsync(ShipmentRecord record, CancellationToken ct = default)
@@ -691,6 +719,7 @@ public class ShippingWorkflowService : IShippingWorkflowService
             PackageCount = input.Packages.Count,
             // Shop-origin Get Rates quote, never result.TotalCost — see the UPS overload.
             TotalCost = input.RatedCost,
+            InvoiceFeeAmount = input.InvoiceFeeAmount,
 
             FedExShipmentTransactionId = result.TransactionId,
             FirstTrackingNumber = result.Packages.Count > 0 ? result.Packages[0].TrackingNumber : null,

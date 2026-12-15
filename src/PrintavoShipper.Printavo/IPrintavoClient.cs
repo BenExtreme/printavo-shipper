@@ -44,6 +44,9 @@ public interface IPrintavoClient
     /// <summary>Creates a Task linked to the order via taskable (used both as the shipping-cost expense substitute and for the order screen's "Add Task" panel), and returns its id. assignedToUserId is optional — omitted if unknown rather than failing the whole call.</summary>
     Task<string> CreateTaskAsync(string name, DateTimeOffset dueAt, string? assignedToUserId, string taskableOrderId, CancellationToken ct = default);
 
+    /// <summary>Deletes a Task via taskDelete.</summary>
+    Task DeleteTaskAsync(string taskId, CancellationToken ct = default);
+
     /// <summary>Adds a single, non-taxable fee line (quantity 1) to an invoice via feeCreate, and returns the new fee's id.</summary>
     Task<string> CreateInvoiceFeeAsync(string invoiceId, string description, decimal unitPrice, CancellationToken ct = default);
 

@@ -23,6 +23,7 @@ public partial class ShipmentHistoryViewModel : ObservableObject
 {
     private readonly IShipmentRepository _shipmentRepository;
     private readonly IShipmentArchiveService _shipmentArchiveService;
+    private readonly IShipmentExportService _shipmentExportService;
     private readonly IShippingWorkflowService _workflowService;
     private readonly INavigationService _navigationService;
     private readonly IDialogService _dialogService;
@@ -55,12 +56,20 @@ public partial class ShipmentHistoryViewModel : ObservableObject
 
     private const int MaxResults = 100;
 
+    /// <summary>Date range for the CSV export — this month so far, until staff pick something else.</summary>
+    [ObservableProperty]
+    private DateTime? exportFrom = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+
+    [ObservableProperty]
+    private DateTime? exportTo = DateTime.Today;
+
     /// <summary>Bumped by every search, so a slower, superseded one can't overwrite newer results.</summary>
     private int _searchVersion;
 
     public ShipmentHistoryViewModel(
         IShipmentRepository shipmentRepository,
         IShipmentArchiveService shipmentArchiveService,
+        IShipmentExportService shipmentExportService,
         IShippingWorkflowService workflowService,
         INavigationService navigationService,
         IDialogService dialogService,
@@ -68,6 +77,7 @@ public partial class ShipmentHistoryViewModel : ObservableObject
     {
         _shipmentRepository = shipmentRepository;
         _shipmentArchiveService = shipmentArchiveService;
+        _shipmentExportService = shipmentExportService;
         _workflowService = workflowService;
         _navigationService = navigationService;
         _dialogService = dialogService;
@@ -147,6 +157,46 @@ public partial class ShipmentHistoryViewModel : ObservableObject
         }
     }
 
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        StatusMessage = null;
+        ErrorMessage = null;
+        if (ExportFrom is not { } from || ExportTo is not { } to || from > to)
+        {
+            ErrorMessage = "Pick a start date and an end date for the export.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Export shipments",
+            Filter = "CSV file (*.csv)|*.csv",
+            FileName = $"Shipments {from:yyyy-MM-dd} to {to:yyyy-MM-dd}.csv"
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _shipmentExportService.ExportCsvAsync(from, to, dialog.FileName);
+            if (result.UnreadableArchives.Count == 0)
+            {
+                StatusMessage = $"Exported {result.ShipmentCount} shipment(s) to {Path.GetFileName(dialog.FileName)}.";
+            }
+            else
+            {
+                ErrorMessage = $"Exported {result.ShipmentCount} shipment(s), but some may be missing — couldn't read {string.Join(", ", result.UnreadableArchives)}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Export failed: {ex.Message}";
+        }
+    }
+
     partial void OnShipmentsChanged(ObservableCollection<ShipmentRecord> value)
     {
         var view = CollectionViewSource.GetDefaultView(value);
@@ -199,7 +249,7 @@ public partial class ShipmentHistoryViewModel : ObservableObject
             return;
         }
 
-        if (!await _dialogService.ConfirmAsync("Void Shipment", "Void this shipment? This cannot be undone."))
+        if (!await _dialogService.ConfirmAsync("Void Shipment", VoidConfirmation.Message))
         {
             return;
         }

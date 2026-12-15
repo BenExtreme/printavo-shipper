@@ -68,12 +68,15 @@ public partial class FedExShipmentCardViewModel : ObservableObject
     private ObservableCollection<OwnFedExAccount> ownAccountOptions = new();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShippingFeePreview))]
     [NotifyPropertyChangedFor(nameof(ShipDisabledReason))]
     [NotifyCanExecuteChangedFor(nameof(ShipCommand))]
     private OwnFedExAccount? selectedOwnAccount;
 
     /// <summary>True bills a saved/ad hoc third-party account (the common case); false bills the shop's own FedEx account.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAddShippingToInvoice))]
+    [NotifyPropertyChangedFor(nameof(ShippingFeePreview))]
     [NotifyPropertyChangedFor(nameof(ShipDisabledReason))]
     [NotifyCanExecuteChangedFor(nameof(ShipCommand))]
     private bool billThirdParty = true;
@@ -127,6 +130,7 @@ public partial class FedExShipmentCardViewModel : ObservableObject
         FedExServiceLevels.All.Select(s => new ServiceLevelOption(s.Code, s.Name)));
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShippingFeePreview))]
     [NotifyPropertyChangedFor(nameof(ShipDisabledReason))]
     [NotifyCanExecuteChangedFor(nameof(ShipCommand))]
     private ServiceLevelOption selectedServiceLevel = new("FEDEX_GROUND", "FedEx Ground");
@@ -135,6 +139,7 @@ public partial class FedExShipmentCardViewModel : ObservableObject
     private ObservableCollection<PackageRowViewModel> packages = new() { new PackageRowViewModel() };
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShippingFeePreview))]
     [NotifyPropertyChangedFor(nameof(ShipDisabledReason))]
     [NotifyCanExecuteChangedFor(nameof(ShipCommand))]
     private ObservableCollection<FedExRateQuote> rateQuotes = new();
@@ -202,6 +207,54 @@ public partial class FedExShipmentCardViewModel : ObservableObject
 
     [ObservableProperty]
     private string? notes;
+
+    /// <summary>"Add Shipping Cost To Invoice" — same option and pricing rule as the UPS card.</summary>
+    [ObservableProperty]
+    private bool addShippingToInvoice;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UseNegotiatedFeeRate))]
+    [NotifyPropertyChangedFor(nameof(UsePublishedFeeRate))]
+    [NotifyPropertyChangedFor(nameof(ShippingFeePreview))]
+    private ShippingFeeRateBasis shippingFeeBasis = ShippingFeeRateBasis.Negotiated;
+
+    /// <summary>RadioButton-friendly views of ShippingFeeBasis — only the checked button's true is acted on.</summary>
+    public bool UseNegotiatedFeeRate
+    {
+        get => ShippingFeeBasis == ShippingFeeRateBasis.Negotiated;
+        set
+        {
+            if (value)
+            {
+                ShippingFeeBasis = ShippingFeeRateBasis.Negotiated;
+            }
+        }
+    }
+
+    public bool UsePublishedFeeRate
+    {
+        get => ShippingFeeBasis == ShippingFeeRateBasis.Published;
+        set
+        {
+            if (value)
+            {
+                ShippingFeeBasis = ShippingFeeRateBasis.Published;
+            }
+        }
+    }
+
+    /// <summary>Only own-account shipments on a card linked to a Printavo order — see ShipmentCardViewModel.CanAddShippingToInvoice.</summary>
+    public bool CanAddShippingToInvoice => !BillThirdParty && !string.IsNullOrWhiteSpace(_printavoOrderId);
+
+    /// <summary>What the invoice fee would be if shipped right now, from the current quote for the selected service.</summary>
+    public string ShippingFeePreview
+    {
+        get
+        {
+            var quote = RatesAreCurrent ? SelectedRateQuote : null;
+            return ShippingFeeCalculator.Describe(quote?.TotalCost, quote?.PublishedCost, ShippingFeeBasis);
+        }
+    }
 
     /// <summary>Read-only display of what goes on the label as REF1/REF2 — the order's Printavo PO# and invoice (visualId) number.</summary>
     public string ReferenceNumbersDisplay => string.IsNullOrWhiteSpace(_poNumber)
@@ -338,6 +391,8 @@ public partial class FedExShipmentCardViewModel : ObservableObject
     private void RefreshShipReadiness()
     {
         OnPropertyChanged(nameof(ShipDisabledReason));
+        // Package/ship-to edits can make the quote stale, which changes the fee.
+        OnPropertyChanged(nameof(ShippingFeePreview));
         ShipCommand.NotifyCanExecuteChanged();
     }
 
@@ -500,7 +555,10 @@ public partial class FedExShipmentCardViewModel : ObservableObject
                 HasMultipleShipToAddresses: _hasMultipleShipToAddresses,
                 Notes: string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
                 UseCombinedTaskWriteBack: _useCombinedTaskWriteBack,
-                RatedCost: ratedQuote?.TotalCost);
+                RatedCost: ratedQuote?.TotalCost,
+                InvoiceFeeAmount: AddShippingToInvoice && CanAddShippingToInvoice && ratedQuote?.TotalCost is { } negotiated
+                    ? ShippingFeeCalculator.Calculate(negotiated, ratedQuote.PublishedCost, ShippingFeeBasis)
+                    : null);
 
             var outcome = await _workflowService.ShipAndPrintAsync(input);
             Result = outcome.ShipmentRecord;
@@ -561,13 +619,7 @@ public partial class FedExShipmentCardViewModel : ObservableObject
     /// <summary>False once both applicable Printavo write-back steps have succeeded — hides the retry button.</summary>
     public bool ShowPrintavoRetryButton => Result?.NeedsPrintavoWriteBack ?? false;
 
-    public string PrintavoSyncStatus => Result switch
-    {
-        null => string.Empty,
-        { UseCombinedTaskWriteBack: true } r => $"Printavo: {(string.IsNullOrWhiteSpace(r.PrintavoTaskId) ? "task not created" : "task created")}",
-        { BillingType: ShipmentBillingType.OwnAccount } r => $"Printavo: {(string.IsNullOrWhiteSpace(r.PrintavoTaskId) ? "task not created" : "task created")}; {(r.CustomerNoteAppended ? "customer note updated" : "customer note not updated")}",
-        var r => $"Printavo: {(r.CustomerNoteAppended ? "customer note updated" : "customer note not updated")}"
-    };
+    public string PrintavoSyncStatus => PrintavoSyncText.Describe(Result);
 
     private bool CanRetryPrintavoWriteBack() => !IsBusy && ShowPrintavoRetryButton;
 
@@ -792,7 +844,7 @@ public partial class FedExShipmentCardViewModel : ObservableObject
             return;
         }
 
-        if (!await _dialogService.ConfirmAsync("Void Shipment", "Void this shipment? This cannot be undone."))
+        if (!await _dialogService.ConfirmAsync("Void Shipment", VoidConfirmation.Message))
         {
             return;
         }
@@ -801,9 +853,16 @@ public partial class FedExShipmentCardViewModel : ObservableObject
         ErrorMessage = null;
         try
         {
-            // FedEx shipments never add an invoice fee, so there's no fee-removal warning to show.
-            (Result, _) = await _workflowService.VoidShipmentAsync(Result);
+            // Same instance back, so the dependents are refreshed by hand —
+            // see ShipmentCardViewModel.VoidAsync.
+            var (record, warning) = await _workflowService.VoidShipmentAsync(Result);
+            Result = record;
             OnPropertyChanged(nameof(Result));
+            OnPropertyChanged(nameof(ShowPrintavoRetryButton));
+            OnPropertyChanged(nameof(PrintavoSyncStatus));
+            RetryPrintavoWriteBackCommand.NotifyCanExecuteChanged();
+            PrintavoWriteBackWarning = warning;
+            _onPrintavoWriteBack?.Invoke();
         }
         catch (Exception ex)
         {

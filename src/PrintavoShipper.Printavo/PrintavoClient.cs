@@ -262,6 +262,20 @@ public class PrintavoClient : IPrintavoClient
             ?? throw new PrintavoGraphQLException("Printavo did not return a task id after creating the task.");
     }
 
+    public async Task DeleteTaskAsync(string taskId, CancellationToken ct = default)
+    {
+        // taskDelete(id: ID!): DeletedID — same shape as feeDelete.
+        const string gql = """
+            mutation($id: ID!) {
+              taskDelete(id: $id) {
+                id
+              }
+            }
+            """;
+
+        await _executor.ExecuteAsync(gql, new { id = taskId }, ct);
+    }
+
     public async Task<string> CreateInvoiceFeeAsync(string invoiceId, string description, decimal unitPrice, CancellationToken ct = default)
     {
         // feeCreate(input: FeeInput!, parentId: ID!): Fee — parentId is the
