@@ -131,13 +131,13 @@ public class ShipmentRecord
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? VoidedAt { get; set; }
 
-    /// <summary>Whether the Printavo write-back still has an outstanding step — drives the "Retry Printavo Sync" affordance on a shipment card and in Shipment History. A shipment not linked to any Printavo order (New Shipment, unlinked) never needs one. A UseCombinedTaskWriteBack shipment only ever needs its combined Task; everything else follows the original rule (Task for own-account shipments, customerNote append). Either kind also needs its invoice fee, if one was requested.</summary>
+    /// <summary>Whether the Printavo write-back still has an outstanding step — drives the "Retry Printavo Sync" affordance on a shipment card and in Shipment History. A shipment not linked to any Printavo order (New Shipment, unlinked) never needs one. A UseCombinedTaskWriteBack shipment only ever needs its combined Task; everything else follows the original rule (Task for own-account shipments, customerNote append). Either kind also needs its invoice fee, if one was requested. A voided shipment never needs one — there's nothing left to tell Printavo about. ShipmentRepository.SearchAsync has the SQL version of this rule; keep the two in step.</summary>
     [NotMapped]
     public bool NeedsPrintavoWriteBack
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(PrintavoOrderId))
+            if (string.IsNullOrWhiteSpace(PrintavoOrderId) || Status == ShipmentStatus.Voided)
             {
                 return false;
             }

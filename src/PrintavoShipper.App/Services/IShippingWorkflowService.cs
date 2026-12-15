@@ -87,6 +87,9 @@ public record ShipAndPrintOutcome(ShipmentRecord ShipmentRecord, string? PrintWa
 /// </summary>
 public interface IShippingWorkflowService
 {
+    /// <summary>True while any label is being bought, printed, synced or voided — the app must not restart (e.g. to update itself) in the middle of one.</summary>
+    bool IsShipmentInProgress { get; }
+
     Task<ShipAndPrintOutcome> ShipAndPrintAsync(ShipAndPrintInput input, CancellationToken ct = default);
 
     Task<ShipAndPrintOutcome> ShipAndPrintAsync(FedExShipAndPrintInput input, CancellationToken ct = default);

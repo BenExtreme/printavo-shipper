@@ -33,6 +33,9 @@
         <TextBlock DockPanel.Dock="Top" Text="Loading..." Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontStyle="Italic" Margin="0,0,0,8"
                    Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisConverter}}" />
 
+        <TextBlock DockPanel.Dock="Bottom" Text="Showing the newest 100 matches — search to find older ones." Foreground="{DynamicResource TextFillColorTertiaryBrush}" FontSize="11" Margin="0,8,0,0"
+                   Visibility="{Binding ResultsTruncated, Converter={StaticResource BoolToVisConverter}}" />
+
         <ui:DataGrid x:Name="ShipmentsGrid" ItemsSource="{Binding ShipmentsView}" AutoGenerateColumns="False" IsReadOnly="True"
                   CanUserAddRows="False" SelectionMode="Single" GridLinesVisibility="Horizontal"
                   EnableRowVirtualization="False" RowHeight="34" RowDetailsVisibilityMode="Collapsed"

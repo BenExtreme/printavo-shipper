@@ -38,7 +38,7 @@
                     <TextBlock Text="{Binding PrintavoCurrentUserName, StringFormat='Signed in as: {0}'}"
                                Foreground="{DynamicResource SystemFillColorSuccessBrush}" Margin="0,8,0,0"
                                Visibility="{Binding PrintavoCurrentUserName, Converter={StaticResource StringToVisConverter}}" />
-                    <ui:Button Content="Test Printavo Connection" Appearance="Secondary" Command="{Binding TestPrintavoConnectionCommand}" Style="{StaticResource ActionButton}" />
+                    <ui:Button Content="Save and Test Printavo" Appearance="Secondary" Command="{Binding TestPrintavoConnectionCommand}" Style="{StaticResource ActionButton}" />
                 </StackPanel>
             </ui:Card>
 
@@ -163,7 +163,7 @@
                     <ComboBox Width="320" Padding="6,4" HorizontalAlignment="Left" ItemsSource="{Binding UpsEnvironments}" SelectedItem="{Binding UpsEnvironment}" />
                     <ui:TextBlock Text="Merchant ID (optional)" Style="{StaticResource FieldLabelTextStyle}" />
                     <ui:TextBox Text="{Binding UpsMerchantId, UpdateSourceTrigger=PropertyChanged}" />
-                    <ui:Button Content="Test UPS Connection" Appearance="Secondary" Command="{Binding TestUpsConnectionCommand}" Style="{StaticResource ActionButton}" />
+                    <ui:Button Content="Save and Test UPS" Appearance="Secondary" Command="{Binding TestUpsConnectionCommand}" Style="{StaticResource ActionButton}" />
                 </StackPanel>
             </ui:Card>
 
@@ -235,7 +235,7 @@
                     <ComboBox Width="320" Padding="6,4" HorizontalAlignment="Left" ItemsSource="{Binding FedExEnvironments}" SelectedItem="{Binding FedExEnvironment}" />
                     <ui:TextBlock Text="Account number (tied to this app's FedEx developer project)" Style="{StaticResource FieldLabelTextStyle}" />
                     <ui:TextBox Text="{Binding FedExAccountNumber, UpdateSourceTrigger=PropertyChanged}" />
-                    <ui:Button Content="Test FedEx Connection" Appearance="Secondary" Command="{Binding TestFedExConnectionCommand}" Style="{StaticResource ActionButton}" />
+                    <ui:Button Content="Save and Test FedEx" Appearance="Secondary" Command="{Binding TestFedExConnectionCommand}" Style="{StaticResource ActionButton}" />
                 </StackPanel>
             </ui:Card>
 

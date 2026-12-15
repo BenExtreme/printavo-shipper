@@ -152,6 +152,7 @@ public partial class MainWindow : FluentWindow
         var activeTag = _viewModel.CurrentViewModel switch
         {
             OrdersViewModel => "Orders",
+            NewShipmentViewModel => "NewShipment",
             ContractorsViewModel => "Contractors",
             ShipmentHistoryViewModel => "History",
             SettingsViewModel => "Settings",

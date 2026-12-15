@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Extensions.Logging;
 using PrintavoShipper.Core.Interfaces;
 using PrintavoShipper.Core.Models;
 using PrintavoShipper.FedEx;
@@ -13,8 +14,15 @@ public class ShippingWorkflowService : IShippingWorkflowService
     private readonly IFedExClient _fedExClient;
     private readonly ILabelPrintService _labelPrintService;
     private readonly IShipmentRepository _shipmentRepository;
+    private readonly ILogger<ShippingWorkflowService> _logger;
     private readonly ISettingsService _settingsService;
     private readonly IPrintavoClient _printavoClient;
+
+    // Both only ever touched on the UI thread: every call starts there and no
+    // await in this class leaves its context. The service is one instance for
+    // the app's lifetime (Scoped, resolved from the root), so all screens share them.
+    private readonly HashSet<int> _finishingShipmentIds = new();
+    private int _operationsInProgress;
 
     public ShippingWorkflowService(
         IUpsClient upsClient,
@@ -22,8 +30,10 @@ public class ShippingWorkflowService : IShippingWorkflowService
         ILabelPrintService labelPrintService,
         IShipmentRepository shipmentRepository,
         ISettingsService settingsService,
-        IPrintavoClient printavoClient)
+        IPrintavoClient printavoClient,
+        ILogger<ShippingWorkflowService> logger)
     {
+        _logger = logger;
         _upsClient = upsClient;
         _fedExClient = fedExClient;
         _labelPrintService = labelPrintService;
@@ -32,7 +42,28 @@ public class ShippingWorkflowService : IShippingWorkflowService
         _printavoClient = printavoClient;
     }
 
-    public async Task<ShipAndPrintOutcome> ShipAndPrintAsync(ShipAndPrintInput input, CancellationToken ct = default)
+    public bool IsShipmentInProgress => _operationsInProgress > 0;
+
+    private async Task<T> TrackAsync<T>(Func<Task<T>> operation)
+    {
+        _operationsInProgress++;
+        try
+        {
+            return await operation();
+        }
+        finally
+        {
+            _operationsInProgress--;
+        }
+    }
+
+    public Task<ShipAndPrintOutcome> ShipAndPrintAsync(ShipAndPrintInput input, CancellationToken ct = default) =>
+        TrackAsync(() => ShipAndPrintCoreAsync(input, ct));
+
+    public Task<ShipAndPrintOutcome> ShipAndPrintAsync(FedExShipAndPrintInput input, CancellationToken ct = default) =>
+        TrackAsync(() => ShipAndPrintCoreAsync(input, ct));
+
+    private async Task<ShipAndPrintOutcome> ShipAndPrintCoreAsync(ShipAndPrintInput input, CancellationToken ct)
     {
         var upsRequest = new UpsShipmentRequest(
             input.ShipFrom,
@@ -53,13 +84,14 @@ public class ShippingWorkflowService : IShippingWorkflowService
             input.QuantumViewSecondaryEmail);
 
         var result = await _upsClient.CreateShipmentAsync(upsRequest, ct);
-        var record = BuildShipmentRecord(input, result);
+        var warnings = new List<string>();
+        var record = BuildShipmentRecord(input, result, warnings);
         var labelBytesByPackage = result.Packages.Select(p => p.LabelImageBytes).ToList();
 
-        return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Gif, ct);
+        return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Gif, warnings, ct);
     }
 
-    public async Task<ShipAndPrintOutcome> ShipAndPrintAsync(FedExShipAndPrintInput input, CancellationToken ct = default)
+    private async Task<ShipAndPrintOutcome> ShipAndPrintCoreAsync(FedExShipAndPrintInput input, CancellationToken ct)
     {
         var fedExRequest = new FedExShipmentRequest(
             input.ShipFrom,
@@ -77,36 +109,102 @@ public class ShippingWorkflowService : IShippingWorkflowService
             input.ReferenceNumber2);
 
         var result = await _fedExClient.CreateShipmentAsync(fedExRequest, ct);
-        var record = BuildShipmentRecord(input, result);
+        var warnings = new List<string>();
+        var record = BuildShipmentRecord(input, result, warnings);
         var labelBytesByPackage = result.Packages.Select(p => p.LabelImageBytes).ToList();
 
-        return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Pdf, ct);
+        return await FinishShipmentAsync(record, labelBytesByPackage, LabelSourceFormat.Pdf, warnings, ct);
     }
 
     /// <summary>
     /// The part of "Ship &amp; Print" that's genuinely carrier-agnostic once a
-    /// ShipmentRecord + raw label bytes exist: print each label, run the
-    /// Printavo write-back, and persist the record. Shared by both
-    /// ShipAndPrintAsync overloads so this orchestration logic — which must
-    /// stay correct for UPS — is never duplicated per carrier.
+    /// ShipmentRecord + raw label bytes exist: persist the record, print each
+    /// label, run the Printavo write-back, and persist the results. Shared by
+    /// both ShipAndPrintAsync overloads so this orchestration logic — which
+    /// must stay correct for UPS — is never duplicated per carrier.
+    ///
+    /// The label is already paid for by the time this runs, so the record is
+    /// saved before anything else — a crash or a hung printer driver must not
+    /// lose it — and nothing here throws: an exception would read as "Shipment
+    /// failed" and invite staff to buy the label twice.
     ///
     /// Printing and the write-back run concurrently: they're independent
     /// (they set different fields on the record, and both continuations run
     /// on the caller's UI context, so there's no data race), and the save
-    /// still waits for both so it captures PrintedAt + the Printavo results.
+    /// final save waits for both so it captures PrintedAt + the Printavo results.
     /// </summary>
     private async Task<ShipAndPrintOutcome> FinishShipmentAsync(
         ShipmentRecord record,
         IReadOnlyList<byte[]> labelBytesByPackage,
         LabelSourceFormat sourceFormat,
+        List<string> warnings,
         CancellationToken ct)
     {
-        var printTask = PrintLabelsAsync(record, labelBytesByPackage, sourceFormat, ct);
-        var writeBackTask = PerformPrintavoWriteBackAsync(record, ct);
-        await Task.WhenAll(printTask, writeBackTask);
+        try
+        {
+            await _shipmentRepository.SaveAsync(record, ct);
+        }
+        catch (Exception ex)
+        {
+            // Not reported yet — the save below tries again.
+            _logger.LogError(ex, "Couldn't save shipment {Tracking} right after purchase.", record.FirstTrackingNumber);
+        }
 
-        var saved = await _shipmentRepository.SaveAsync(record, ct);
-        return new ShipAndPrintOutcome(saved, await printTask, await writeBackTask);
+        var finishingId = record.Id;
+        _finishingShipmentIds.Add(finishingId);
+        try
+        {
+            var printTask = PrintLabelsAsync(record, labelBytesByPackage, sourceFormat, ct);
+            var writeBackTask = PerformPrintavoWriteBackAsync(record, ct);
+            await Task.WhenAll(printTask, writeBackTask);
+
+            if (await printTask is { } printWarning)
+            {
+                warnings.Add(printWarning);
+            }
+
+            try
+            {
+                await _shipmentRepository.SaveAsync(record, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Couldn't save shipment {Tracking}.", record.FirstTrackingNumber);
+                warnings.Add(
+                    $"The label was purchased (tracking {record.FirstTrackingNumber}) but couldn't be fully saved to Shipment History: {ex.Message} Don't ship this again.");
+            }
+
+            return new ShipAndPrintOutcome(record, warnings.Count > 0 ? string.Join(" ", warnings) : null, await writeBackTask);
+        }
+        finally
+        {
+            _finishingShipmentIds.Remove(finishingId);
+        }
+    }
+
+    /// <summary>
+    /// Copies the latest saved Printavo/void state onto a record some screen
+    /// loaded earlier. The same shipment can be open on both its order and
+    /// Shipment History, and acting on the older copy would create a second
+    /// task or note for a step the other one already finished.
+    /// </summary>
+    private async Task RefreshSyncStateAsync(ShipmentRecord record, CancellationToken ct)
+    {
+        if (_finishingShipmentIds.Contains(record.Id))
+        {
+            throw new InvalidOperationException("This shipment is still printing and syncing with Printavo. Try again in a moment.");
+        }
+
+        if (await _shipmentRepository.GetByIdAsync(record.Id, ct) is not { } saved)
+        {
+            return;
+        }
+
+        record.Status = saved.Status;
+        record.VoidedAt = saved.VoidedAt;
+        record.PrintavoTaskId = saved.PrintavoTaskId;
+        record.CustomerNoteAppended = saved.CustomerNoteAppended;
+        record.PrintavoFeeId = saved.PrintavoFeeId;
     }
 
     /// <summary>
@@ -119,16 +217,16 @@ public class ShippingWorkflowService : IShippingWorkflowService
         LabelSourceFormat sourceFormat,
         CancellationToken ct)
     {
-        var settings = await _settingsService.GetSettingsAsync(ct);
-        if (string.IsNullOrWhiteSpace(settings.SelectedPrinterName))
-        {
-            return "No printer selected in Settings — labels were saved but not printed.";
-        }
-
-        var packages = record.Packages.Take(labelBytesByPackage.Count).ToList();
-        var labels = labelBytesByPackage.Take(packages.Count).Select(bytes => (bytes, sourceFormat)).ToList();
         try
         {
+            var settings = await _settingsService.GetSettingsAsync(ct);
+            if (string.IsNullOrWhiteSpace(settings.SelectedPrinterName))
+            {
+                return "No printer selected in Settings — labels were saved but not printed.";
+            }
+
+            var packages = record.Packages.Take(labelBytesByPackage.Count).ToList();
+            var labels = labelBytesByPackage.Take(packages.Count).Select(bytes => (bytes, sourceFormat)).ToList();
             await _labelPrintService.PrintLabelsAsync(labels, settings.SelectedPrinterName!, settings.LabelPaperMode, BuildPrintDocumentName(record), ct);
             var printedAt = DateTimeOffset.UtcNow;
             foreach (var pkgRecord in packages)
@@ -140,7 +238,7 @@ public class ShippingWorkflowService : IShippingWorkflowService
         }
         catch (Exception ex)
         {
-            return $"Shipment purchased and label(s) saved, but printing failed: {ex.Message}";
+            return $"Shipment purchased, but printing failed: {ex.Message}";
         }
     }
 
@@ -150,8 +248,17 @@ public class ShippingWorkflowService : IShippingWorkflowService
             ? $"Shipping labels #{record.PrintavoVisualId}"
             : $"Shipping labels {record.FirstTrackingNumber}".TrimEnd();
 
-    public async Task<(ShipmentRecord Record, string? Warning)> RetryPrintavoWriteBackAsync(ShipmentRecord record, CancellationToken ct = default)
+    public Task<(ShipmentRecord Record, string? Warning)> RetryPrintavoWriteBackAsync(ShipmentRecord record, CancellationToken ct = default) =>
+        TrackAsync(() => RetryPrintavoWriteBackCoreAsync(record, ct));
+
+    private async Task<(ShipmentRecord Record, string? Warning)> RetryPrintavoWriteBackCoreAsync(ShipmentRecord record, CancellationToken ct)
     {
+        await RefreshSyncStateAsync(record, ct);
+        if (!record.NeedsPrintavoWriteBack)
+        {
+            return (record, null);
+        }
+
         var warning = await PerformPrintavoWriteBackAsync(record, ct);
         var saved = await _shipmentRepository.SaveAsync(record, ct);
         return (saved, warning);
@@ -346,8 +453,17 @@ public class ShippingWorkflowService : IShippingWorkflowService
         return $"<li>{line}</li>";
     }
 
-    public async Task<(ShipmentRecord Record, string? Warning)> VoidShipmentAsync(ShipmentRecord record, CancellationToken ct = default)
+    public Task<(ShipmentRecord Record, string? Warning)> VoidShipmentAsync(ShipmentRecord record, CancellationToken ct = default) =>
+        TrackAsync(() => VoidShipmentCoreAsync(record, ct));
+
+    private async Task<(ShipmentRecord Record, string? Warning)> VoidShipmentCoreAsync(ShipmentRecord record, CancellationToken ct)
     {
+        await RefreshSyncStateAsync(record, ct);
+        if (record.Status == ShipmentStatus.Voided)
+        {
+            return (record, null);
+        }
+
         if (record.Carrier == ShipmentCarrier.FedEx)
         {
             if (string.IsNullOrWhiteSpace(record.FedExShipmentTransactionId))
@@ -409,7 +525,27 @@ public class ShippingWorkflowService : IShippingWorkflowService
             labels.Add((bytes, SourceFormatForReprint(record.Carrier, package.LabelImagePath)));
         }
 
+        if (labels.Count == 0)
+        {
+            throw new InvalidOperationException("The saved label file for this shipment is missing, so there's nothing to print.");
+        }
+
         await _labelPrintService.PrintLabelsAsync(labels, settings.SelectedPrinterName!, settings.LabelPaperMode, BuildPrintDocumentName(record), ct);
+    }
+
+    /// <summary>Saves a purchased label for reprints; on failure returns null and adds a warning — the label is already paid for, so this can't be allowed to throw.</summary>
+    private string? TrySaveLabel(byte[] bytes, string fileName, string extension, List<string> warnings)
+    {
+        try
+        {
+            return _labelPrintService.SaveLabelToFile(bytes, fileName, extension);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Couldn't save label file {FileName}.", fileName);
+            warnings.Add($"A label couldn't be saved to disk, so it can't be reprinted later: {ex.Message}");
+            return null;
+        }
     }
 
     /// <summary>
@@ -431,7 +567,7 @@ public class ShippingWorkflowService : IShippingWorkflowService
             : LabelSourceFormat.Pdf;
     }
 
-    private ShipmentRecord BuildShipmentRecord(ShipAndPrintInput input, UpsShipmentResult result)
+    private ShipmentRecord BuildShipmentRecord(ShipAndPrintInput input, UpsShipmentResult result, List<string> warnings)
     {
         var record = new ShipmentRecord
         {
@@ -494,10 +630,11 @@ public class ShippingWorkflowService : IShippingWorkflowService
         var index = 1;
         foreach (var (pkgResult, pkgInput) in result.Packages.Zip(input.Packages))
         {
-            var labelPath = _labelPrintService.SaveLabelToFile(
+            var labelPath = TrySaveLabel(
                 pkgResult.LabelImageBytes,
                 $"{result.ShipmentIdentificationNumber}_{index}_{pkgResult.TrackingNumber}",
-                "gif");
+                "gif",
+                warnings);
 
             record.Packages.Add(new ShipmentPackage
             {
@@ -515,7 +652,7 @@ public class ShippingWorkflowService : IShippingWorkflowService
         return record;
     }
 
-    private ShipmentRecord BuildShipmentRecord(FedExShipAndPrintInput input, FedExShipmentResult result)
+    private ShipmentRecord BuildShipmentRecord(FedExShipAndPrintInput input, FedExShipmentResult result, List<string> warnings)
     {
         var record = new ShipmentRecord
         {
@@ -571,10 +708,11 @@ public class ShippingWorkflowService : IShippingWorkflowService
         var index = 1;
         foreach (var (pkgResult, pkgInput) in result.Packages.Zip(input.Packages))
         {
-            var labelPath = _labelPrintService.SaveLabelToFile(
+            var labelPath = TrySaveLabel(
                 pkgResult.LabelImageBytes,
                 $"{result.TransactionId}_{index}_{pkgResult.TrackingNumber}",
-                "pdf");
+                "pdf",
+                warnings);
 
             record.Packages.Add(new ShipmentPackage
             {

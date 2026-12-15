@@ -56,7 +56,7 @@ public class ShipmentRepository : IShipmentRepository
             .ToListAsync(ct);
     }
 
-    public async Task<List<ShipmentRecord>> SearchAsync(string? query, int take = 100, CancellationToken ct = default)
+    public async Task<List<ShipmentRecord>> SearchAsync(string? query, bool needsSyncOnly = false, int take = 100, CancellationToken ct = default)
     {
         using var db = await _dbContextFactory.CreateDbContextAsync(ct);
         var q = db.ShipmentRecords.Include(s => s.Packages).AsNoTracking().AsQueryable();
@@ -68,6 +68,19 @@ public class ShipmentRepository : IShipmentRepository
                 (s.FirstTrackingNumber != null && s.FirstTrackingNumber.Contains(query)) ||
                 (s.ShipToCompanyName != null && s.ShipToCompanyName.Contains(query)) ||
                 (s.ShipToLabel != null && s.ShipToLabel.Contains(query)));
+        }
+
+        if (needsSyncOnly)
+        {
+            // ShipmentRecord.NeedsPrintavoWriteBack spelled out in SQL terms —
+            // it's a computed property EF can't translate, and filtering after
+            // Take() would miss any unsynced shipment older than the newest page.
+            q = q.Where(s =>
+                s.PrintavoOrderId != "" &&
+                s.Status != ShipmentStatus.Voided &&
+                ((s.InvoiceFeeAmount != null && (s.PrintavoFeeId == null || s.PrintavoFeeId == "")) ||
+                 ((s.UseCombinedTaskWriteBack || s.BillingType == ShipmentBillingType.OwnAccount) && (s.PrintavoTaskId == null || s.PrintavoTaskId == "")) ||
+                 (!s.UseCombinedTaskWriteBack && !s.CustomerNoteAppended)));
         }
 
         // See the comment in GetByOrderIdAsync — order by Id, not CreatedAt,
@@ -97,11 +110,15 @@ public class ShipmentRepository : IShipmentRepository
             return new List<ShipmentRecord>();
         }
 
-        return await db.ShipmentRecords
+        var records = await db.ShipmentRecords
             .Include(s => s.Packages)
             .AsNoTracking()
             .Where(s => idsToArchive.Contains(s.Id))
             .ToListAsync(ct);
+
+        // An unsynced shipment stays until its Printavo step is retried:
+        // archiving deletes the row, and Retry Sync goes with it.
+        return records.Where(s => !s.NeedsPrintavoWriteBack).ToList();
     }
 
     public async Task DeleteShipmentsAsync(IEnumerable<int> ids, CancellationToken ct = default)

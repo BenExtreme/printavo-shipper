@@ -510,7 +510,10 @@ public partial class SettingsViewModel : ObservableObject
     private bool CanRunSettingsCommand() => !IsBusy;
 
     [RelayCommand(CanExecute = nameof(CanRunSettingsCommand))]
-    private async Task SaveAsync()
+    private Task SaveAsync() => TrySaveAsync();
+
+    /// <summary>Saves everything on screen; false (with ErrorMessage set) if something was invalid or the save failed.</summary>
+    private async Task<bool> TrySaveAsync()
     {
         IsBusy = true;
         StatusMessage = string.Empty;
@@ -520,16 +523,14 @@ public partial class SettingsViewModel : ObservableObject
             if (ShipmentArchiveIntervalWeeks < 1)
             {
                 ErrorMessage = "Archive interval must be at least 1 week.";
-                IsBusy = false;
-                return;
+                return false;
             }
 
             var workflow = CurrentWorkflowState();
             if (workflow.StaffMembers.FirstOrDefault(s => s.NotifyEmail is { } email && !email.Contains('@')) is { } badEmail)
             {
                 ErrorMessage = $"\"{badEmail.NotifyEmail}\" (for {badEmail.Name}) isn't an email address.";
-                IsBusy = false;
-                return;
+                return false;
             }
 
             var boxPresets = BoxPresets
@@ -538,16 +539,20 @@ public partial class SettingsViewModel : ObservableObject
             if (boxPresets.Any(p => string.IsNullOrWhiteSpace(p.Name) || p.LengthIn <= 0 || p.WidthIn <= 0 || p.HeightIn <= 0 || p.WeightLbs <= 0))
             {
                 ErrorMessage = "Each box size needs a name, all three dimensions, and a weight.";
-                IsBusy = false;
-                return;
+                return false;
             }
 
             if (ShippingFeeMarkupPercent < 0)
             {
                 ErrorMessage = "Shipping markup can't be negative.";
-                IsBusy = false;
-                return;
+                return false;
             }
+
+            // Re-read rather than reuse the row loaded when this screen opened:
+            // saving writes every column, so a stale copy would undo whatever
+            // the rest of the app has stored since (last archive run, window
+            // geometry...). This screen's own fields are all set below.
+            _settings = await _settingsService.GetSettingsAsync();
 
             _settings.ShippingStatuses = workflow.ShippingStatuses;
             _settings.PickupStatuses = workflow.PickupStatuses;
@@ -604,10 +609,12 @@ public partial class SettingsViewModel : ObservableObject
             ShopSettingsCache.Apply(_settings);
             await LoadAsync();
             StatusMessage = "Settings saved.";
+            return true;
         }
         catch (Exception ex)
         {
             ErrorMessage = $"Save failed: {ex.Message}";
+            return false;
         }
         finally
         {
@@ -615,9 +622,18 @@ public partial class SettingsViewModel : ObservableObject
         }
     }
 
+    // The three "Save and Test" buttons save first because the API clients read
+    // their credentials from the database — testing without saving would check
+    // the previous login while looking like it checked the one just typed.
+
     [RelayCommand(CanExecute = nameof(CanRunSettingsCommand))]
     private async Task TestPrintavoConnectionAsync()
     {
+        if (!await TrySaveAsync())
+        {
+            return;
+        }
+
         IsBusy = true;
         StatusMessage = string.Empty;
         ErrorMessage = string.Empty;
@@ -630,7 +646,7 @@ public partial class SettingsViewModel : ObservableObject
             await _settingsService.SaveAsync(_settings, null, null, null);
 
             PrintavoCurrentUserName = user.Name;
-            StatusMessage = $"Printavo connected as {user.Name} ({user.Email}).";
+            StatusMessage = $"Settings saved. Printavo connected as {user.Name} ({user.Email}).";
 
             if (await TryLoadPrintavoListsAsync())
             {
@@ -639,7 +655,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"Printavo connection failed: {ex.Message}";
+            ErrorMessage = $"Settings saved, but the Printavo connection failed: {ex.Message}";
         }
         finally
         {
@@ -650,17 +666,22 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunSettingsCommand))]
     private async Task TestUpsConnectionAsync()
     {
+        if (!await TrySaveAsync())
+        {
+            return;
+        }
+
         IsBusy = true;
         StatusMessage = string.Empty;
         ErrorMessage = string.Empty;
         try
         {
             await _upsAuthService.GetAccessTokenAsync(forceRefresh: true);
-            StatusMessage = "UPS OAuth token retrieved successfully.";
+            StatusMessage = "Settings saved. The UPS connection works.";
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"UPS connection failed: {ex.Message}";
+            ErrorMessage = $"Settings saved, but the UPS connection failed: {ex.Message}";
         }
         finally
         {
@@ -671,17 +692,22 @@ public partial class SettingsViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRunSettingsCommand))]
     private async Task TestFedExConnectionAsync()
     {
+        if (!await TrySaveAsync())
+        {
+            return;
+        }
+
         IsBusy = true;
         StatusMessage = string.Empty;
         ErrorMessage = string.Empty;
         try
         {
             await _fedExAuthService.GetAccessTokenAsync(forceRefresh: true);
-            StatusMessage = "FedEx OAuth token retrieved successfully.";
+            StatusMessage = "Settings saved. The FedEx connection works.";
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"FedEx connection failed: {ex.Message}";
+            ErrorMessage = $"Settings saved, but the FedEx connection failed: {ex.Message}";
         }
         finally
         {

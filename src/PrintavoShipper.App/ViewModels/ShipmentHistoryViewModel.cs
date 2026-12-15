@@ -49,10 +49,14 @@ public partial class ShipmentHistoryViewModel : ObservableObject
     [ObservableProperty]
     private string? statusMessage;
 
-    // Full result set for the current SearchText, before the NeedsSyncOnly
-    // filter — kept around so toggling NeedsSyncOnly can just re-filter in
-    // memory instead of re-querying the DB for data it already has.
-    private List<ShipmentRecord> _lastSearchResults = new();
+    /// <summary>Whether more shipments match than are shown — surfaced under the grid rather than left implicit.</summary>
+    [ObservableProperty]
+    private bool resultsTruncated;
+
+    private const int MaxResults = 100;
+
+    /// <summary>Bumped by every search, so a slower, superseded one can't overwrite newer results.</summary>
+    private int _searchVersion;
 
     public ShipmentHistoryViewModel(
         IShipmentRepository shipmentRepository,
@@ -68,10 +72,20 @@ public partial class ShipmentHistoryViewModel : ObservableObject
         _navigationService = navigationService;
         _dialogService = dialogService;
         _logger = logger;
-        _ = InitializeAsync();
+
+        // One instance for the whole session, so it reloads on every visit
+        // (the first included) — otherwise anything shipped since the last
+        // visit wouldn't be listed. Same pattern as OrdersViewModel.
+        _navigationService.CurrentViewModelChanged += () =>
+        {
+            if (ReferenceEquals(_navigationService.CurrentViewModel, this))
+            {
+                _ = RefreshAsync();
+            }
+        };
     }
 
-    private async Task InitializeAsync()
+    private async Task RefreshAsync()
     {
         await RunArchiveSweepAsync();
         await SearchAsync();
@@ -104,13 +118,21 @@ public partial class ShipmentHistoryViewModel : ObservableObject
     [RelayCommand]
     private async Task SearchAsync()
     {
+        var version = ++_searchVersion;
         IsLoading = true;
         ErrorMessage = null;
         try
         {
             var query = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
-            _lastSearchResults = await _shipmentRepository.SearchAsync(query);
-            ApplyNeedsSyncFilter();
+            // One extra row, only to know whether the limit cut anything off.
+            var results = await _shipmentRepository.SearchAsync(query, NeedsSyncOnly, MaxResults + 1);
+            if (version != _searchVersion)
+            {
+                return;
+            }
+
+            ResultsTruncated = results.Count > MaxResults;
+            Shipments = new ObservableCollection<ShipmentRecord>(results.Take(MaxResults));
         }
         catch (Exception ex)
         {
@@ -118,13 +140,12 @@ public partial class ShipmentHistoryViewModel : ObservableObject
         }
         finally
         {
-            IsLoading = false;
+            if (version == _searchVersion)
+            {
+                IsLoading = false;
+            }
         }
     }
-
-    private void ApplyNeedsSyncFilter() =>
-        Shipments = new ObservableCollection<ShipmentRecord>(
-            NeedsSyncOnly ? _lastSearchResults.Where(r => r.NeedsPrintavoWriteBack) : _lastSearchResults);
 
     partial void OnShipmentsChanged(ObservableCollection<ShipmentRecord> value)
     {
@@ -135,7 +156,7 @@ public partial class ShipmentHistoryViewModel : ObservableObject
         ShipmentsView = view;
     }
 
-    partial void OnNeedsSyncOnlyChanged(bool value) => ApplyNeedsSyncFilter();
+    partial void OnNeedsSyncOnlyChanged(bool value) => _ = SearchAsync();
 
     [RelayCommand]
     private void OpenOrder(ShipmentRecord? record)
