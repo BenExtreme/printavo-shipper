@@ -154,6 +154,9 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private int shipmentArchiveIntervalWeeks = 2;
 
+    [ObservableProperty]
+    private bool checkForUpdates = true;
+
     /// <summary>The shop logo for Pick-up box labels (raw file bytes) — staged here, persisted on Save like every other field.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveShopLogoCommand))]
@@ -227,6 +230,9 @@ public partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<FedExEnvironment> FedExEnvironments { get; } = Enum.GetValues<FedExEnvironment>();
     public IReadOnlyList<LabelPaperMode> LabelPaperModes { get; } = Enum.GetValues<LabelPaperMode>();
 
+    /// <summary>App version and "Check Now" — the same instance the window's update banner uses.</summary>
+    public UpdateViewModel Update { get; }
+
     public SettingsViewModel(
         ISettingsService settingsService,
         IPrintavoClient printavoClient,
@@ -237,8 +243,10 @@ public partial class SettingsViewModel : ObservableObject
         IFedExAccountRepository fedExAccountRepository,
         IShipmentArchiveService shipmentArchiveService,
         INavigationService navigationService,
-        IDialogService dialogService)
+        IDialogService dialogService,
+        UpdateViewModel update)
     {
+        Update = update;
         _settingsService = settingsService;
         _printavoClient = printavoClient;
         _upsAuthService = upsAuthService;
@@ -276,6 +284,7 @@ public partial class SettingsViewModel : ObservableObject
         SelectedPrinterName = _settings.SelectedPrinterName;
         LabelPaperMode = _settings.LabelPaperMode;
         ShipmentArchiveIntervalWeeks = _settings.ShipmentArchiveIntervalWeeks;
+        CheckForUpdates = _settings.CheckForUpdates;
         ShopLogoImage = _settings.ShopLogoImage;
 
         DefaultShipFromCompanyName = _settings.DefaultShipFromCompanyName;
@@ -577,6 +586,7 @@ public partial class SettingsViewModel : ObservableObject
             _settings.SelectedPrinterName = SelectedPrinterName;
             _settings.LabelPaperMode = LabelPaperMode;
             _settings.ShipmentArchiveIntervalWeeks = ShipmentArchiveIntervalWeeks;
+            _settings.CheckForUpdates = CheckForUpdates;
             _settings.ShopLogoImage = ShopLogoImage;
 
             _settings.DefaultShipFromCompanyName = DefaultShipFromCompanyName;

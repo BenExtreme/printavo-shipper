@@ -443,6 +443,20 @@
                 </StackPanel>
             </ui:Card>
 
+            <ui:Card Padding="{StaticResource ContentCardPadding}" Margin="{StaticResource ContentCardMargin}">
+                <StackPanel>
+                    <ui:TextBlock Text="App Updates" Style="{StaticResource SectionHeaderTextStyle}" Margin="0" />
+                    <TextBlock Text="{Binding Update.CurrentVersionText, Mode=OneWay}" Margin="0,0,0,8" />
+                    <CheckBox Content="Check for new versions automatically" IsChecked="{Binding CheckForUpdates}" />
+                    <TextBlock Text="Looks at the app's GitHub page when the app starts and twice a day after that. Nothing is installed until you click Update Now."
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    <StackPanel Orientation="Horizontal">
+                        <ui:Button Content="Check Now" Appearance="Secondary" Command="{Binding Update.CheckNowCommand}" Style="{StaticResource ActionButton}" />
+                        <TextBlock Text="{Binding Update.CheckResult}" VerticalAlignment="Center" Margin="4,10,0,0" MaxWidth="320" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
             <ui:Card Padding="12" Margin="0,8,0,0">
                 <StackPanel Orientation="Horizontal">
                     <ui:Button Content="Save Settings" Appearance="Primary" Command="{Binding SaveCommand}" Padding="16,8" FontWeight="Bold" />

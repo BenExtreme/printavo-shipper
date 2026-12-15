@@ -38,6 +38,26 @@ public static class DbPathProvider
         return folder;
     }
 
+    /// <summary>Where a downloaded app update is staged, along with one copy of the exe it replaced.</summary>
+    public static string GetUpdatesFolder()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PrintavoShipper", "Updates");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>Copies of the database taken before each schema upgrade (see DatabaseBackup).</summary>
+    public static string GetBackupsFolder()
+    {
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PrintavoShipper", "Backups");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
     public static string GetLogsFolder()
     {
         var folder = Path.Combine(

@@ -16,7 +16,7 @@
             <TextBlock Text="Printavo Shipper" FontSize="18" FontWeight="SemiBold"
                        HorizontalAlignment="Center" Margin="0,0,0,16" />
             <ProgressBar IsIndeterminate="True" Width="200" Height="4" Margin="0,0,0,8" />
-            <TextBlock Text="Loading..." FontSize="12" Foreground="#777777"
+            <TextBlock x:Name="StatusText" Text="Loading..." FontSize="12" Foreground="#777777"
                        HorizontalAlignment="Center" />
         </StackPanel>
     </Border>

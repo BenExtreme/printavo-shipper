@@ -14,8 +14,12 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty]
     private bool isBackEnabled;
 
-    public ShellViewModel(INavigationService navigationService)
+    /// <summary>Drives the "new version available" banner.</summary>
+    public UpdateViewModel Update { get; }
+
+    public ShellViewModel(INavigationService navigationService, UpdateViewModel update)
     {
+        Update = update;
         _navigationService = navigationService;
         _navigationService.CurrentViewModelChanged += () =>
         {

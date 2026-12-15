@@ -33,6 +33,16 @@ public partial class App : Application
         // geometry read below can take a noticeable moment, and without this
         // the user sees nothing and may think the app didn't launch.
         _splash = new SplashWindow();
+
+        // Started by the previous version to finish an update — see UpdateInstaller.
+        if (UpdateInstaller.TryParseArguments(e.Args, out var exeToReplace, out var oldProcessId))
+        {
+            _splash.StatusText.Text = "Updating...";
+            _splash.Show();
+            await InstallUpdateAsync(exeToReplace, oldProcessId);
+            return;
+        }
+
         _splash.Show();
 
         // Without these, any exception that escapes a ViewModel command's own
@@ -49,18 +59,7 @@ public partial class App : Application
         {
             Behaviors.SelectAllTextBehavior.Register();
 
-            Log.Logger = new LoggerConfiguration()
-                .MinimumLevel.Information()
-                // EF Core logs every SQL command (with full SQL text) at
-                // Information — hundreds of synchronous file writes a day, mostly
-                // from the UI thread, with no diagnostic value in normal use.
-                // Warnings/errors from EF still get through.
-                .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
-                .WriteTo.File(
-                    Path.Combine(DbPathProvider.GetLogsFolder(), "printavoshipper-.log"),
-                    rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 14)
-                .CreateLogger();
+            ConfigureLogging();
 
             // Plain DI container rather than the .NET Generic Host: this app uses
             // nothing from the host beyond DI + logging (no hosted services, no
@@ -78,6 +77,7 @@ public partial class App : Application
             var dbContextFactory = _services.GetRequiredService<IDbContextFactory<PrintavoShipperDbContext>>();
             using (var db = await dbContextFactory.CreateDbContextAsync())
             {
+                await BackUpBeforeUpgradeAsync(db);
                 await db.Database.MigrateAsync();
             }
 
@@ -89,6 +89,9 @@ public partial class App : Application
             // dialog Owner, so it must point at the real window.
             MainWindow = mainWindow;
             mainWindow.Show();
+
+            _services.GetRequiredService<UpdateViewModel>().StartChecking();
+            _ = Task.Run(UpdateInstaller.CleanUp);
         }
         finally
         {
@@ -96,6 +99,71 @@ public partial class App : Application
             // splash never gets stuck on screen after a startup failure.
             _splash?.Close();
             _splash = null;
+        }
+    }
+
+    private static void ConfigureLogging() =>
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            // EF Core logs every SQL command (with full SQL text) at
+            // Information — hundreds of synchronous file writes a day, mostly
+            // from the UI thread, with no diagnostic value in normal use.
+            // Warnings/errors from EF still get through.
+            .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Warning)
+            .WriteTo.File(
+                Path.Combine(DbPathProvider.GetLogsFolder(), "printavoshipper-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 14)
+            .CreateLogger();
+
+    /// <summary>Installer mode: swap the exe, start the app (the old one, if the swap failed), and exit.</summary>
+    private async Task InstallUpdateAsync(string exeToReplace, int oldProcessId)
+    {
+        try
+        {
+            ConfigureLogging();
+            var error = await Task.Run(() => UpdateInstaller.Replace(Environment.ProcessPath!, exeToReplace, oldProcessId));
+            if (error is not null)
+            {
+                MessageBox.Show(
+                    $"The update wasn't installed, so the previous version will open again.\n\n{error}",
+                    "Printavo Shipper", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            UpdateInstaller.StartApp(exeToReplace);
+        }
+        catch (Exception ex)
+        {
+            Log.Logger.Error(ex, "Update failed");
+            MessageBox.Show(
+                $"The update couldn't be finished. Open Printavo Shipper again yourself:\n{exeToReplace}\n\n{ex.Message}",
+                "Printavo Shipper", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            Shutdown();
+        }
+    }
+
+    /// <summary>
+    /// Copies an existing database aside before a new version changes its
+    /// schema. A failed copy doesn't block startup — the shop still has to
+    /// ship, and each migration is applied in its own transaction.
+    /// </summary>
+    private static async Task BackUpBeforeUpgradeAsync(PrintavoShipperDbContext db)
+    {
+        try
+        {
+            var databasePath = DbPathProvider.GetDefaultDbPath();
+            if (File.Exists(databasePath) && (await db.Database.GetPendingMigrationsAsync()).Any())
+            {
+                var backupPath = await Task.Run(() => DatabaseBackup.Create(databasePath, DbPathProvider.GetBackupsFolder()));
+                Log.Logger.Information("Database backed up to {Path} before upgrading", backupPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Logger.Error(ex, "Couldn't back up the database before upgrading it");
         }
     }
 
@@ -184,9 +252,13 @@ public partial class App : Application
         services.AddHttpClient<IFedExAuthService, FedExAuthService>().ConfigurePrimaryHttpMessageHandler(DecompressingHandler);
         services.AddHttpClient<IFedExClient, FedExClient>().ConfigurePrimaryHttpMessageHandler(DecompressingHandler);
 
+        services.AddHttpClient<IUpdateService, UpdateService>();
+
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IDialogService, DialogService>();
 
+        // Singleton: the banner and Settings' "Check Now" share its state.
+        services.AddSingleton<UpdateViewModel>();
         services.AddScoped<ShellViewModel>();
         services.AddScoped<SettingsViewModel>();
         services.AddScoped<OrdersViewModel>();

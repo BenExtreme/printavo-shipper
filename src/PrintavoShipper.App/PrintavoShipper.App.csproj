@@ -28,6 +28,10 @@
     <!-- Shown as the exe's description (e.g. Task Manager) and product name. -->
     <AssemblyTitle>Printavo Shipper</AssemblyTitle>
     <Product>Printavo Shipper</Product>
+    <!-- The in-app updater compares this to the newest GitHub release's tag
+         (v1.1.0 = 1.1.0). Raise it before every release; the updater refuses
+         an exe whose own version doesn't match the tag it was released under. -->
+    <Version>1.1.0</Version>
     <!-- English-only app: skip the ~13 localized satellite-resource folders
          WPF/WinForms would otherwise copy into every build and publish. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

@@ -124,6 +124,9 @@ public class ShipmentRecord
     // the customerNote tracking line, e.g. "(DESIGN 1 & DESIGN 2)".
     public string? Notes { get; set; }
 
+    /// <summary>Bought in the carrier's test environment (UPS CIE / FedEx Sandbox): the label can't be used to ship and nothing was billed. Always false on shipments from before v1.1.0, which didn't record it.</summary>
+    public bool IsTestShipment { get; set; }
+
     public ShipmentStatus Status { get; set; } = ShipmentStatus.Draft;
     public string? ErrorMessage { get; set; }
 

@@ -153,6 +153,12 @@ public class AppSettings
 
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>Look for a newer GitHub release at startup and every few hours after (see UpdateViewModel).</summary>
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>A release staff chose "Skip this version" on, e.g. "1.2.0" — not offered again unless they press Check Now. Anything newer still is.</summary>
+    public string? SkippedUpdateVersion { get; set; }
+
     /// <summary>
     /// Archive cadence and age threshold, in weeks — the same number drives
     /// both "how often the sweep runs" and "how old a completed

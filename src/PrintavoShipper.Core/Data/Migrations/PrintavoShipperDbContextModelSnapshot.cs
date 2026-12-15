@@ -27,6 +27,9 @@ namespace PrintavoShipper.Core.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("CheckForUpdates")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("DefaultCarrier")
                         .HasColumnType("INTEGER");
 
@@ -148,6 +151,9 @@ namespace PrintavoShipper.Core.Data.Migrations
 
                     b.Property<byte[]>("ShopLogoImage")
                         .HasColumnType("BLOB");
+
+                    b.Property<string>("SkippedUpdateVersion")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("StaffMembers")
                         .IsRequired()
@@ -523,6 +529,9 @@ namespace PrintavoShipper.Core.Data.Migrations
 
                     b.Property<decimal?>("InvoiceFeeAmount")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsTestShipment")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Notes")
                         .HasColumnType("TEXT");

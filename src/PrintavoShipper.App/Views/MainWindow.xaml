@@ -49,7 +49,39 @@
                 </ui:NavigationView.MenuItems>
             </ui:NavigationView>
 
-            <ContentControl Grid.Column="1" Content="{Binding CurrentViewModel}" Margin="16" />
+            <DockPanel Grid.Column="1">
+                <!-- New version banner: sits above whatever screen is open and never takes focus. -->
+                <ui:Card DockPanel.Dock="Top" Padding="{StaticResource ContentCardPadding}" Margin="16,16,16,0"
+                         Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}"
+                         Visibility="{Binding Update.IsBannerVisible, Converter={StaticResource BoolToVisConverter}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                <ui:Button Content="{Binding Update.UpdateButtonText}" Appearance="Primary" Command="{Binding Update.UpdateNowCommand}" Padding="12,4" />
+                                <ui:Button Content="Later" Appearance="Secondary" Command="{Binding Update.LaterCommand}" Padding="12,4" Margin="8,0,0,0" />
+                                <ui:Button Content="Skip This Version" Appearance="Secondary" Command="{Binding Update.SkipVersionCommand}" Padding="12,4" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Update.BannerTitle}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        </DockPanel>
+                        <Expander Header="What's new" Margin="0,8,0,0">
+                            <StackPanel>
+                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                                    <TextBlock Text="{Binding Update.WhatsNew}" TextWrapping="Wrap" />
+                                </ScrollViewer>
+                                <ui:Button Content="Open Release Page" Appearance="Secondary" Command="{Binding Update.OpenReleasePageCommand}" Padding="10,3" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Expander>
+                        <StackPanel Margin="0,8,0,0" Visibility="{Binding Update.IsDownloading, Converter={StaticResource BoolToVisConverter}}">
+                            <TextBlock Text="{Binding Update.DownloadPercent, StringFormat='Downloading... {0:0}%'}" Margin="0,0,0,4" />
+                            <ProgressBar Maximum="100" Height="4" Value="{Binding Update.DownloadPercent, Mode=OneWay}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Update.BannerMessage}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding Update.BannerMessage, Converter={StaticResource StringToVisConverter}}" />
+                    </StackPanel>
+                </ui:Card>
+
+                <ContentControl Content="{Binding CurrentViewModel}" Margin="16" />
+            </DockPanel>
         </Grid>
     </DockPanel>
 </ui:FluentWindow>

@@ -4,10 +4,24 @@
     copied to any Windows 11 PC and run directly — no .NET install required
     on the target machine.
 
+    The version comes from <Version> in PrintavoShipper.App.csproj. Raise it
+    before every release, and tag the GitHub release with exactly that version
+    ("v1.2.0" for 1.2.0) — installed copies compare the two to find updates.
+
+.PARAMETER Version
+    Builds with a different version, without editing the project file. Only for
+    testing the in-app updater with a copy that thinks it's older than the
+    newest release. Never release an exe built this way.
+
 .EXAMPLE
     .\publish.ps1
     Produces "publish\Printavo Shipper.exe"
+
+.EXAMPLE
+    .\publish.ps1 -Version 1.0.9
+    Same, but the exe believes it's version 1.0.9.
 #>
+param([string]$Version)
 
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -23,7 +37,12 @@ if (-not (Test-Path $dotnet)) {
     $dotnet = "dotnet"
 }
 
-& $dotnet publish $project `
+$versionArgs = @()
+if ($Version) {
+    $versionArgs += "-p:Version=$Version"
+}
+
+& $dotnet publish $project @versionArgs `
     -c Release `
     -r win-x64 `
     --self-contained true `
@@ -48,7 +67,13 @@ Get-ChildItem $output -File | Where-Object { $_.Extension -ne ".exe" } | Remove-
 # fine under any file name.
 $exe = Join-Path $output "Printavo Shipper.exe"
 Move-Item (Join-Path $output "PrintavoShipper.App.exe") $exe -Force
+$builtVersion = (Get-Item $exe).VersionInfo.FileVersion -replace '^(\d+\.\d+\.\d+).*', '$1'
 $sizeMb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
 Write-Host ""
 Write-Host "Published: $exe ($sizeMb MB)" -ForegroundColor Green
+if ($Version) {
+    Write-Host "Version $builtVersion - TEST BUILD, don't release it." -ForegroundColor Yellow
+} else {
+    Write-Host "Version $builtVersion - release it on GitHub with the tag v$builtVersion"
+}
 Write-Host "Copy this single file to any Windows 11 (x64) PC and run it directly."
