@@ -39,7 +39,8 @@
   }
   h2 .num {
     display: inline-block;
-    width: 22px;
+    min-width: 22px;
+    padding-right: 6px;
     color: #2E7D32;
   }
   h3 {
@@ -98,8 +99,9 @@
     background: #F5F7F9;
     color: #1F2933;
   }
-  .section-break { page-break-before: always; }
   .callout, tr { page-break-inside: avoid; }
+  /* Keep a table's header row with the row below it. */
+  tr:first-child { page-break-after: avoid; }
   footer {
     margin-top: 24px;
     padding-top: 8px;
@@ -289,7 +291,7 @@
   have one); a printer that only accepts raw ZPL/EPL commands won't work.
 </div>
 
-<h2 class="section-break"><span class="num">2.</span>Shipping an order</h2>
+<h2><span class="num">2.</span>Shipping an order</h2>
 
 <ol>
   <li>Click <span class="btn">Orders</span> in the left nav. Either type the order number into
